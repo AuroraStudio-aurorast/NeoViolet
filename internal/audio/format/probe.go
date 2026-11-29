@@ -76,8 +76,10 @@ func (fd *Decoder) Probe(ctx context.Context, path string) (ProbeInfo, error) {
 			return result, err
 		}
 	default:
-		if synth.OpenmptSupportsExtension(ext) {
-			if err := probeTracker(ctx, file, stat.Size(), &result); err != nil {
+		// The built-in engine answers for the formats it decodes even when
+		// libopenmpt is absent, so it has to open the branch as well.
+		if synth.OpenmptSupportsExtension(ext) || synth.GotrackerSupportsExtension(ext) {
+			if err := probeTracker(ctx, file, stat.Size(), ext, &result); err != nil {
 				return result, err
 			}
 		}

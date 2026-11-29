@@ -11,8 +11,9 @@ import (
 	"sync"
 )
 
-// Version 5 invalidates metadata stored before APE duration probing.
-const cacheVersion = 5
+// Version 6 invalidates metadata stored before tracker durations were probed
+// without libopenmpt.
+const cacheVersion = 6
 
 var cacheWriteMu sync.Mutex
 

@@ -70,14 +70,6 @@ func isSyntheticFormat(ext string) bool {
 // that typically carries no lyrics, so online lyric fetch is skipped for it.
 func IsSyntheticFormat(ext string) bool { return isSyntheticFormat(ext) }
 
-// gotrackerFormats are the extensions the built-in tracker engine decodes.
-var gotrackerFormats = map[string]bool{
-	".mod": true,
-	".xm":  true,
-	".s3m": true,
-	".it":  true,
-}
-
 // gotrackerSupports reports whether the built-in tracker engine may be handed
 // this file; a nil error means it may. The engine decodes MOD/XM/IT/S3M only,
 // and the format detector reports other IT-family containers as ".it" because
@@ -88,7 +80,7 @@ var gotrackerFormats = map[string]bool{
 // reports it as unsupported on its own.
 func gotrackerSupports(path string) error {
 	ext := strings.ToLower(filepath.Ext(path))
-	if gotrackerFormats[ext] || !syntheticFormats[ext] {
+	if synth.GotrackerSupportsExtension(ext) || !syntheticFormats[ext] {
 		return nil
 	}
 	switch ext {
