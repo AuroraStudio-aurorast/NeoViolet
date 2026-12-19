@@ -103,3 +103,43 @@ func TestSessionCancellationAndCooldown(t *testing.T) {
 		t.Fatal("cooldown lost")
 	}
 }
+
+// A provider may finish despite cancellation. Even a retry with the same
+// signature and generation must retain ownership of its cached document.
+func TestSessionLateProviderCannotReplaceRetry(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	fresh := &lyrics.Data{Format: "fresh"}
+	resolver, r := testResolver(func(ctx context.Context, _ fetch.TrackMeta, _ fetch.Opts) (*lyrics.Data, error) {
+		select {
+		case <-started:
+			return fresh, nil
+		default:
+			close(started)
+			<-release
+			if ctx.Err() == nil {
+				t.Error("provider did not observe cancellation")
+			}
+			return &lyrics.Data{Format: "obsolete"}, nil
+		}
+	})
+	r.Mode = OnlineOnly
+	s := NewSession(resolver.Provider, nil)
+	old := s.Start(r, resolver.Options)
+	done := make(chan Result, 1)
+	go func() { done <- old.Run() }()
+	<-started
+	retry := s.Start(r, resolver.Options)
+	mounted, ok := s.Complete(retry.Run(), r.Generation, r.Track, true)
+	close(release)
+	late := <-done
+	if !ok || mounted.Data != fresh {
+		t.Fatal("retry did not mount")
+	}
+	if _, ok := s.Complete(late, r.Generation, r.Track, true); ok {
+		t.Fatal("late result accepted")
+	}
+	if _, data, ok := s.cache.Lookup(r.Signature()); !ok || data != fresh {
+		t.Fatal("late provider replaced retry")
+	}
+}
