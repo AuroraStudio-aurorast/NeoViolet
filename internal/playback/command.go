@@ -84,6 +84,9 @@ const (
 
 // Result includes any work for an external scheduler. Engine runs that work itself.
 type Result struct {
+	// Resync indicates that this subscriber fell behind and should rebuild
+	// presentation from Snapshot before processing subsequent transitions.
+	Resync   bool
 	Event    EventKind
 	Snapshot Snapshot
 	Err      error

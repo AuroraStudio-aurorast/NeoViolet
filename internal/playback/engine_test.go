@@ -125,3 +125,47 @@ func TestEngineShutdownInterruptsInput(t *testing.T) {
 		t.Fatal("shutdown retained playback state")
 	}
 }
+
+func TestEngineSlowSubscriberAndConcurrentShutdown(t *testing.T) {
+	e := NewEngine(&Controller{})
+	defer e.Close()
+	slow, fast := e.Subscribe(), e.Subscribe()
+	defer slow.Close()
+	defer fast.Close()
+	for i := range maxPendingEvents + 1 {
+		e.publish(Result{Event: Rewound, Snapshot: Snapshot{LoadID: i}})
+		r, ok := fast.Next(t.Context())
+		if !ok || r.Resync || r.Snapshot.LoadID != i {
+			t.Fatal("fast subscriber lost an event")
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, ok := slow.Next(ctx); ok {
+		t.Fatal("canceled read consumed an event")
+	}
+	if r, ok := slow.Next(t.Context()); !ok || !r.Resync || r.Snapshot.LoadID != maxPendingEvents {
+		t.Fatal("backlog did not coalesce to current state")
+	}
+	done := make(chan struct{}, 16)
+	for range 16 {
+		go func() {
+			defer func() { done <- struct{}{} }()
+			sub := e.Subscribe()
+			defer sub.Close()
+			for range 50 {
+				e.Submit(Command{Kind: SetVolume, Volume: .5})
+				e.Snapshot()
+				e.Queue()
+			}
+			e.Close()
+		}()
+	}
+	for range 16 {
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			t.Fatal("concurrent shutdown hung")
+		}
+	}
+}

@@ -140,7 +140,10 @@ func (e *Engine) apply(c *Controller, r Result) Result {
 	return r
 }
 
-// Subscription is an ordered mailbox for discrete transitions. Each listener
+// Limit retained snapshots, especially their decoded cover art.
+const maxPendingEvents = 32
+
+// Subscription is a bounded ordered mailbox for discrete transitions. Each listener
 // drains its own queue; slow rendering cannot delay playback or steal events.
 type Subscription struct {
 	owner   *Engine
@@ -168,7 +171,12 @@ func (e *Engine) publish(r Result) {
 	defer e.mu.Unlock()
 	for s := range e.listeners {
 		s.mu.Lock()
-		s.pending = append(s.pending, r)
+		event := r
+		if len(s.pending) >= maxPendingEvents {
+			s.pending = nil
+			event.Resync = true
+		}
+		s.pending = append(s.pending, event)
 		select {
 		case s.wake <- struct{}{}:
 		default:
@@ -180,6 +188,9 @@ func (e *Engine) publish(r Result) {
 // Next waits for the next transition, cancellation or shutdown.
 func (s *Subscription) Next(ctx context.Context) (Result, bool) {
 	for {
+		if ctx.Err() != nil {
+			return Result{}, false
+		}
 		s.mu.Lock()
 		if len(s.pending) > 0 {
 			v := s.pending[0]

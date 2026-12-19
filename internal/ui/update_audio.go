@@ -48,7 +48,13 @@ func (m *Model) beginDisplay(s playback.Snapshot, startup bool) {
 }
 
 func (m *Model) playbackEvent(r playback.Result) tea.Cmd {
-	if m.exiting || r.Event == playback.Canceled || r.Event == playback.Unchanged {
+	if m.exiting {
+		return nil
+	}
+	if r.Resync {
+		return m.restorePlayback(r)
+	}
+	if r.Event == playback.Canceled || r.Event == playback.Unchanged {
 		return nil
 	}
 	s := r.Snapshot
@@ -71,6 +77,10 @@ func (m *Model) playbackEvent(r playback.Result) tea.Cmd {
 			m.Error.Set(fmt.Sprintf("Repeat failed: %v", r.Err), 120)
 		}
 	case playback.Accepted:
+		if s.LoadID == m.loadGeneration {
+			m.finishAudioLoad()
+			m.finishIPCOpen("succeeded", "")
+		}
 		return m.presentTrack(s)
 	case playback.Failed:
 		m.finishAudioLoad()
@@ -87,11 +97,33 @@ func (m *Model) playbackEvent(r playback.Result) tea.Cmd {
 	return nil
 }
 
-func (m *Model) presentTrack(s playback.Snapshot) tea.Cmd {
-	if s.LoadID == m.loadGeneration {
+// A stalled renderer may outlive many complete songs. Rebuild the active
+// presentation once, leaving newer requests and their receipts untouched.
+func (m *Model) restorePlayback(r playback.Result) tea.Cmd {
+	s := r.Snapshot
+	if s.LoadID < m.loadGeneration {
+		return nil
+	}
+	m.project(s)
+	if s.LoadID > m.loadGeneration {
+		m.beginDisplay(s, false)
+	}
+	if !s.Loading {
 		m.finishAudioLoad()
+	}
+	if r.Event == playback.Failed {
+		m.finishIPCOpen("failed", fmt.Sprint(r.Err))
+		m.Error.Set(fmt.Sprintf("Failed to load audio: %v", r.Err), 180)
+	} else if s.HasTrack && !s.Loading {
 		m.finishIPCOpen("succeeded", "")
 	}
+	if s.HasTrack && s.TrackID != m.activeGeneration {
+		return m.presentTrack(s)
+	}
+	return nil
+}
+
+func (m *Model) presentTrack(s playback.Snapshot) tea.Cmd {
 	m.cancelLyricRequest()
 	m.Audio.resetTrackDisplay()
 	m.Audio.LastSentLyricSig = ""

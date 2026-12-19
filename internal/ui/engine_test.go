@@ -72,3 +72,18 @@ func TestFrontendResumesAfterAutomaticAdvance(t *testing.T) {
 		t.Fatal("engine remained active after shutdown")
 	}
 }
+
+func TestPlaybackRecoversFromCoalescedEvents(t *testing.T) {
+	m := setupModel()
+	defer m.Close()
+	s := playback.Snapshot{LoadID: 42, TrackID: 41, HasTrack: true, Title: "Latest", Path: "latest.wav", Revision: 100}
+	m.playbackEvent(playback.Result{Event: playback.Rewound, Snapshot: s, Resync: true})
+	if m.Audio.CurrentSong != "Latest" || m.Loading || m.activeGeneration != 41 || m.loadGeneration != 42 {
+		t.Fatal("failed to restore latest presentation")
+	}
+	s.TrackID, s.LoadID, s.Title = 40, 40, "Older"
+	m.playbackEvent(playback.Result{Event: playback.Accepted, Snapshot: s, Resync: true})
+	if m.Audio.CurrentSong != "Latest" {
+		t.Fatal("restored an obsolete track")
+	}
+}
