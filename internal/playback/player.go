@@ -86,7 +86,8 @@ func (f PlayerFactory) prepare(ctx context.Context, source Source, opts Options,
 		return nil, errors.New("factory returned no player")
 	}
 	var err error
-	if input != nil {
+	switch {
+	case input != nil:
 		target, ok := p.(interface {
 			OpenMedia(context.Context, *media.Source) error
 		})
@@ -96,9 +97,9 @@ func (f PlayerFactory) prepare(ctx context.Context, source Source, opts Options,
 		}
 		err = target.OpenMedia(ctx, input)
 		input = nil
-	} else if source.Data != nil {
+	case source.Data != nil:
 		err = p.OpenReaderContext(ctx, source.Path, source.Data)
-	} else {
+	default:
 		err = p.OpenContext(ctx, source.Path)
 	}
 	if err == nil {

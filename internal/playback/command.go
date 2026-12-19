@@ -92,6 +92,7 @@ const (
 
 // Result includes any work for an external scheduler. Engine runs that work itself.
 type Result struct {
+	FallbackFrom string // Original backend when automatic recovery was attempted.
 	// OpenResult is the submitter's one-shot receipt for Open. A nil error
 	// means the track started. Cancellation closes it without sending.
 	OpenResult <-chan error

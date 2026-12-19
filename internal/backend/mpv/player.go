@@ -159,7 +159,7 @@ func (p *player) render(ctx context.Context, input *media.Source) error {
 	if err != nil {
 		return err
 	}
-	d.Source.Path, d.Source.Title, d.Source.Remote = p.path, p.tags.Title, input.Remote
+	d.Source.Path, d.Title, d.Remote = p.path, p.tags.Title, input.Remote
 	p.session, err = start(ctx, p.executable, p.args, d.Path())
 	if errors.Is(err, playback.ErrBackendUnavailable) {
 		p.delivery = d

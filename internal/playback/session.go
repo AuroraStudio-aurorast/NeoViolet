@@ -22,23 +22,25 @@ type Session struct {
 // Replace consumes a prepared player. The previous track stays available
 // until the candidate has accepted the preset and started successfully.
 func (a *Session) Replace(next Player, preset EffectsSettings) error {
-	return a.replace(next, preset, false)
+	err := a.replace(next, preset, false, false)
+	if err != nil {
+		_ = next.Close()
+	}
+	return err
 }
 
-func (a *Session) replace(next Player, preset EffectsSettings, switching bool) error {
+// The caller retains a rejected candidate so it can reclaim buffered input.
+func (a *Session) replace(next Player, preset EffectsSettings, switching, resumeRecovery bool) error {
 	if controller, ok := next.(EffectsController); ok {
 		if err := controller.SetEffects(preset); err != nil {
-			_ = next.Close()
 			return fmt.Errorf("apply effects: %w", err)
 		}
 	} else if preset != (EffectsSettings{}) {
-		_ = next.Close()
 		return errors.New("apply effects: effects unavailable for this playback backend")
 	}
 	next.SetVolume(a.Volume)
 	if switching {
 		if err := alignPosition(a.Player, next); err != nil {
-			_ = next.Close()
 			return err
 		}
 	}
@@ -48,11 +50,10 @@ func (a *Session) replace(next Player, preset EffectsSettings, switching bool) e
 		current.Pause()
 	}
 	var err error
-	if !switching || resume {
+	if !switching || resume || resumeRecovery {
 		err = next.Play()
 	}
 	if err != nil {
-		_ = next.Close()
 		if resume {
 			resumeErr := current.Play()
 			a.IsPlaying = current.IsPlaying()

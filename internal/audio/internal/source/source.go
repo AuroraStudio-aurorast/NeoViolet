@@ -123,9 +123,11 @@ func (p *Source) openInput(ctx context.Context, input *media.Source, ext string,
 		var info metadata.Info
 		if data != nil {
 			info = metadata.ReadBytes(data)
-		} else {
+		} else if file := input.File(); file != nil {
 			// A transferred input may have a display name rather than a local path.
-			info = metadata.Read(input.File().Name())
+			info = metadata.Read(file.Name())
+		} else {
+			info = metadata.ReadFrom(input.Reader())
 		}
 		if info.Title != "" {
 			p.Tags.Title = info.Title

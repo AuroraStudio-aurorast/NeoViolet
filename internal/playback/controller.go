@@ -12,6 +12,7 @@ import (
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback/queue"
 )
 
@@ -20,6 +21,7 @@ import (
 type Controller struct {
 	Session
 	openResult                              chan error
+	Fallback                                string // Optional session fallback for transport failures.
 	List                                    queue.Queue
 	Intent                                  *queue.Intent
 	Factory                                 PlayerFactory
@@ -167,7 +169,7 @@ func (c *Controller) Submit(cmd Command) Result {
 		}
 	case Play, Pause, Toggle, Stop:
 		switch {
-		case c.rewind != nil:
+		case c.rewind != nil || c.loadingBackend.recovering():
 			c.resume = cmd.Kind == Play || cmd.Kind == Toggle && !c.resume
 		case cmd.Kind == Stop:
 			err = c.Rewind()
@@ -200,10 +202,15 @@ func (c *Controller) Submit(cmd Command) Result {
 			c.Effects = cmd.Effects
 		}
 	case Poll:
+		wasPlaying := c.IsPlaying
 		c.UpdatePosition()
 		if c.Pending == nil && c.rewind == nil {
 			if ended, problem := c.PollEnd(); ended {
 				if problem != nil {
+					if r, ok := c.retryBackend(backendLoad{name: c.activeBackend}, c.Player, c.track.Path, problem, true); ok {
+						c.resume = wasPlaying
+						return r
+					}
 					return c.result(PlaybackFailed, problem)
 				}
 				return c.advance()
@@ -224,6 +231,14 @@ func (c *Controller) cancelOpenResult() {
 	}
 }
 
+func (c *Controller) clearTrack() {
+	c.Session.Close()
+	c.track = library.Track{}
+	c.cover = nil
+	c.activeBackend = ""
+	c.TrackID = c.LoadID
+}
+
 func (c *Controller) begin(path string, intent *queue.Intent, seek time.Duration) Result {
 	c.cancelOpenResult()
 	c.Pending.Cancel()
@@ -231,10 +246,7 @@ func (c *Controller) begin(path string, intent *queue.Intent, seek time.Duration
 	if c.Immediate {
 		c.rewind.Cancel()
 		c.rewind = nil
-		c.Session.Close()
-		c.track = library.Track{}
-		c.cover = nil
-		c.TrackID = c.LoadID
+		c.clearTrack()
 	}
 	c.initialSeek = seek
 	if intent != nil {
@@ -246,20 +258,29 @@ func (c *Controller) begin(path string, intent *queue.Intent, seek time.Duration
 }
 
 func (c *Controller) prepare(path string, load backendLoad) Result {
+	return c.prepareInput(path, load, nil)
+}
+
+func (c *Controller) prepareInput(path string, load backendLoad, cached *media.Source) Result {
 	c.loadingBackend = load
 	ctx, cancel := context.WithCancel(context.Background())
 	pending := NewPending(nil, cancel)
+	pending.input = cached
 	c.Pending = pending
 	options, input, id := c.Options, c.Input, c.LoadID
 	event := Loading
 	factory := c.Factory
+	if load.retry != nil {
+		factory = load.retry.factory
+	}
 	if load.replacement != nil {
 		factory = load.replacement
 		event = SwitchingBackend
 	}
 	r := c.result(event, nil)
 	r.Work = func() *Completion {
-		if ctx.Err() != nil {
+		acquired, ok := pending.takeInput()
+		if !ok {
 			return nil
 		}
 		src := Source{Path: path}
@@ -274,7 +295,7 @@ func (c *Controller) prepare(path string, load backendLoad) Result {
 		}
 		var p Player
 		if err == nil {
-			p, err = factory.Prepare(ctx, src, options)
+			p, err = factory.prepare(ctx, src, options, acquired)
 		}
 		if !pending.Deliver(p) {
 			return nil
@@ -365,13 +386,25 @@ func (c *Controller) Complete(msg *Completion) Result {
 		if msg.Player == nil {
 			err = errors.New("missing prepared player")
 		} else {
-			err = c.replace(msg.Player, c.Effects, load.replacement != nil)
+			err = c.replace(msg.Player, c.Effects, load.replacement != nil, load.recovering() && c.resume)
 		}
-	} else if msg.Player != nil {
-		_ = msg.Player.Close()
+	}
+	if err != nil {
+		if msg.Player != nil {
+			defer func() { _ = msg.Player.Close() }()
+		}
+		if r, ok := c.retryBackend(load, msg.Player, msg.Path, err, false); ok {
+			return r
+		}
+		err = load.failure(err)
+	}
+	if load.recovering() && err != nil {
+		// Both transports are unusable. Keep the queue cursor for manual
+		// navigation, but do not expose a dead player as an active track.
+		c.clearTrack()
 	}
 	if load.replacement != nil {
-		return c.finishBackendSwitch(load, err)
+		return load.outcome(c.finishBackendSwitch(load, err))
 	}
 	intent := c.Intent
 	c.Intent = nil
@@ -400,7 +433,7 @@ func (c *Controller) Complete(msg *Completion) Result {
 		}
 		err = c.SeekPlayer(pos)
 	}
-	return c.result(Accepted, err)
+	return load.outcome(c.result(Accepted, err))
 }
 
 func trackInfo(path string, p Player) library.Track {

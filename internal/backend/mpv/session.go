@@ -234,6 +234,8 @@ func (s *session) event(m message) {
 		}
 	case "end-file":
 		switch {
+		case m.Reason == "error" && m.FileError == "audio output init failed":
+			s.fail(fmt.Errorf("%w: mpv audio output init failed", playback.ErrBackendUnavailable))
 		case m.Reason == "error" && formatFailure(m.FileError):
 			s.fail(errFormat)
 		case m.Reason == "eof":

@@ -10,6 +10,7 @@ import (
 // A settings change can select a future factory while preparation is in
 // flight. Keep the identity of the worker's factory stable until acceptance.
 type backendLoad struct {
+	retry            *fallbackAttempt
 	name             string
 	replacement      PlayerFactory // Only a live switch replaces the selected factory.
 	selectionChanged bool
