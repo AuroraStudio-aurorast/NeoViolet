@@ -94,7 +94,14 @@ func (m *Model) saveSettings(quit bool) tea.Cmd {
 
 func (m *Model) startConfigSave(candidate config.Config, changed map[string]bool, quit bool) tea.Cmd {
 	job := &configSaveJob{changed: changed, quit: quit}
+	var backendErr error
+	if changed["playback_backend"] {
+		backendErr = m.send(playback.Command{Kind: playback.ValidateBackend, Backend: candidate.PlaybackBackend}).Err
+	}
 	job.write = m.preferences.StartSettings(candidate, func(snapshot config.Config) error {
+		if backendErr != nil {
+			return backendErr
+		}
 		var err error
 		if changed["soundfont_path"] {
 			_, err = parseSetting(pageSetting{key: "soundfont_path"}, snapshot.SoundfontPath)
@@ -138,6 +145,10 @@ func (m *Model) finishSettingsSave(msg configSavedMsg) tea.Cmd {
 		m.send(playback.Command{Kind: playback.SetVolume, Volume: cfg.DefaultVolume})
 	}
 	m.applySavedSettings(cfg, msg.job.changed)
+	var backendErr error
+	if msg.job.changed["playback_backend"] {
+		backendErr = m.send(playback.Command{Kind: playback.SwitchBackend, Backend: cfg.PlaybackBackend, NextOnly: true}).Err
+	}
 	if msg.job.preserveDraft {
 		draft, changed := configValues(m.pages.draft), m.pages.changed
 		formats, enabled := m.pages.formats, m.pages.enabled
@@ -157,7 +168,12 @@ func (m *Model) finishSettingsSave(msg configSavedMsg) tea.Cmd {
 	if r := msg.job.receipt; r != nil {
 		m.ipcResult(r.session, r.id, "succeeded", "")
 	}
-	m.Info.SetSuccess(m.settingsSavedNotice(msg.job.changed, revision), max(90, m.Config.Error.Duration))
+	if backendErr != nil {
+		m.Info.Visible = false
+		m.Error.Set("Configuration saved but backend unavailable: "+backendErr.Error(), 180)
+	} else {
+		m.Info.SetSuccess(m.settingsSavedNotice(msg.job.changed, revision), max(90, m.Config.Error.Duration))
+	}
 	if msg.job.saveDraft {
 		return m.saveSettings(msg.job.quit)
 	}

@@ -57,16 +57,24 @@ func (m *Model) playbackEvent(r playback.Result) tea.Cmd {
 	if s.LoadID < m.loadGeneration && (r.Event != playback.Accepted || m.host.Driver().Snapshot().TrackID != s.TrackID) {
 		return nil
 	}
-	if r.Event == playback.Loading && s.LoadID == m.loadGeneration {
+	if (r.Event == playback.Loading || r.Event == playback.SwitchingBackend) && s.LoadID == m.loadGeneration {
 		return nil
 	}
 	m.project(s)
 	switch r.Event {
 	case playback.Loading:
 		m.beginDisplay(s, false)
-	case playback.Rewinding:
+	case playback.SwitchingBackend, playback.Rewinding:
 		m.loadGeneration = s.LoadID
 		m.Loading, m.switchingTrack, m.loadingTick = true, true, 0
+	case playback.BackendSwitched, playback.BackendSwitchFailed:
+		// A backend handoff preserves the accepted song, sidecars and queue.
+		m.finishAudioLoad()
+		if r.Err != nil {
+			m.Error.Set(fmt.Sprintf("Backend switch failed: %v", r.Err), 150)
+		} else {
+			m.Info.SetSuccess(backendStatus(s), 120)
+		}
 	case playback.Rewound:
 		m.finishAudioLoad()
 		if r.Err != nil {

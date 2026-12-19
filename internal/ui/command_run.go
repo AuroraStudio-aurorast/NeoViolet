@@ -38,8 +38,11 @@ func runQuit(m *Model, _ invocation) (tea.Model, tea.Cmd) {
 	return m, tea.Quit
 }
 
-// runForceQuit implements ":quit!" / ":q!" / ":wq!": no cleanup, exit code 1.
+// runForceQuit skips preference writes but releases child processes and media.
 func runForceQuit(m *Model, _ invocation) (tea.Model, tea.Cmd) {
+	if m.host != nil {
+		m.host.Close()
+	}
 	m.ExitCode = 1
 	return m, tea.Quit
 }
