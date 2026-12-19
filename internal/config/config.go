@@ -152,6 +152,10 @@ func (a AccentConfig) IsEnabled() bool {
 
 // Config is the root user configuration, persisted as JSON.
 type Config struct {
+	GUI             GUIConfig            `json:"gui"`
+	DesktopLyrics   DesktopLyricsConfig  `json:"desktop_lyrics"`
+	Library         LibraryConfig        `json:"library"`
+	MediaCtl        MediaCtlConfig       `json:"mediactl"`
 	IconTheme       string               `json:"icon_theme"`
 	DefaultVolume   float64              `json:"default_volume"`
 	VolumeStep      float64              `json:"volume_step"`
@@ -173,6 +177,8 @@ type Config struct {
 // value changed (so the caller can decide to re-save).
 func (c *Config) Normalize() bool {
 	orig := *c
+	c.GUI.normalize()
+	c.DesktopLyrics.normalize()
 	if c.DefaultVolume < 0 || c.DefaultVolume > 1.0 {
 		if c.DefaultVolume < 0 {
 			c.DefaultVolume = 0
@@ -241,7 +247,7 @@ func (c *Config) Normalize() bool {
 		f.Timeout != orig.Lyrics.Fetch.Timeout ||
 		f.Security != orig.Lyrics.Fetch.Security ||
 		f.InsecureTLS != orig.Lyrics.Fetch.InsecureTLS
-	return volumeChanged || fetchChanged || panelChanged || animChanged || c.TrackSwitchMode != orig.TrackSwitchMode
+	return c.GUI != orig.GUI || c.DesktopLyrics != orig.DesktopLyrics || volumeChanged || fetchChanged || panelChanged || animChanged || c.TrackSwitchMode != orig.TrackSwitchMode
 }
 
 // normalizeLyricsPanel clamps the panel settings into their documented ranges.
@@ -297,6 +303,9 @@ func isPrivateHost(host string) bool {
 // DefaultConfig returns the built-in default configuration.
 func DefaultConfig() Config {
 	return Config{
+		GUI:             defaultGUI(),
+		DesktopLyrics:   defaultDesktopLyrics(),
+		MediaCtl:        MediaCtlConfig{Enabled: true},
 		IconTheme:       "nerd",
 		DefaultVolume:   1.0,
 		VolumeStep:      0.1,
@@ -457,24 +466,4 @@ func Load() (*Config, error) {
 	}
 	logger.Info("Config loaded", "path", path, "iconTheme", cfg.IconTheme)
 	return &cfg, nil
-}
-
-// Save writes the configuration to disk (creating parent dirs as needed).
-func (c *Config) Save() error {
-	path, err := configPath()
-	if err != nil {
-		return err
-	}
-	data, err := json.MarshalIndent(c, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal config: %w", err)
-	}
-	// #nosec G301 -- config dir is intentionally world-readable (0755).
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return fmt.Errorf("create config directory: %w", err)
-	}
-	if err := os.WriteFile(path, data, 0600); err != nil {
-		return fmt.Errorf("write config: %w", err)
-	}
-	return nil
 }

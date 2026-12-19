@@ -5,9 +5,14 @@ mod desktop_events;
 mod integration;
 mod native;
 mod player;
+mod preferences;
+mod preferences_feedback;
+mod recovery;
 mod startup;
 #[cfg(test)]
 mod tests;
+#[cfg(any(target_os = "macos", test))]
+mod touchbar;
 mod update;
 
 use crate::{config, desktop, dialog, ipc, lyrics_window, titlebar};
@@ -34,11 +39,19 @@ pub struct App {
     pub desktop: Option<desktop::Desktop>,
     pub ipc_connected: bool,
     pub playback: Option<ipc::PlaybackState>,
+    #[cfg(any(target_os = "macos", test))]
+    touchbar: touchbar::State,
     pub notice: Option<String>,
     pub connection_error: Option<String>,
     startup: startup::Stage,
     lyrics_restored: bool,
+    preferences_revision: u64,
+    preferences_acknowledged: u64,
+    preferences_tasks: usize,
+    running_player_path: Option<String>,
+    preference_writes: preferences::Writes,
     picker: Option<startup::Picker>,
+    recovery: recovery::Recovery,
     handshake: ipc::Handshake,
     connection_epoch: u64,
     request_sequence: u64,
@@ -52,7 +65,7 @@ pub struct App {
     modifiers: Modifiers,
     exit_code: Option<i32>,
     closing: bool,
-    save_settings: bool,
+    save_state: bool,
     environment: std::collections::HashMap<String, String>,
 }
 
@@ -71,6 +84,15 @@ pub enum Message {
     Native(window::Id, iced::Event),
     Lyrics(lyrics_window::Event),
     Titlebar(titlebar::Message),
+    PreferencesLyrics {
+        session: u64,
+        epoch: u64,
+        event: lyrics_window::Event,
+    },
+    PreferencesWorkDone {
+        session: u64,
+        epoch: u64,
+    },
     Ready,
     MainOpened,
     MainConfigured,
@@ -93,9 +115,15 @@ pub enum Message {
     Dismiss,
     ConfirmQuit,
     Restart,
+    ChoosePlayer,
+    PlayerChosen {
+        generation: u64,
+        result: Result<Option<PathBuf>, String>,
+    },
     QuitDeadline,
     DismissNotice,
     RefreshState,
+    RestoreTerminalFocus,
     FlushPending {
         session: u64,
         epoch: u64,
@@ -172,6 +200,13 @@ impl App {
                 self.actions_available(),
                 self.config.desktop_lyrics.enabled,
             );
+        }
+        #[cfg(any(target_os = "macos", test))]
+        {
+            let touchbar = self.sync_touchbar();
+            if touchbar.units() > 0 {
+                task = Task::batch([task, touchbar]);
+            }
         }
         if (menu || modal.is_some()) != (self.titlebar.visible() || self.dialog.is_some())
             || fullscreen != self.titlebar.fullscreen

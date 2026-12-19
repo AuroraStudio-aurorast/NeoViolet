@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/soundfont"
 	"github.com/gopxl/beep/v2"
 	"github.com/gopxl/beep/v2/speaker"
-	"github.com/jpodeszfa/go-meltysynth/meltysynth"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/synth"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
@@ -70,14 +70,6 @@ func isSyntheticFormat(ext string) bool {
 // that typically carries no lyrics, so online lyric fetch is skipped for it.
 func IsSyntheticFormat(ext string) bool { return isSyntheticFormat(ext) }
 
-// gotrackerFormats are the extensions the built-in tracker engine decodes.
-var gotrackerFormats = map[string]bool{
-	".mod": true,
-	".xm":  true,
-	".s3m": true,
-	".it":  true,
-}
-
 // gotrackerSupports reports whether the built-in tracker engine may be handed
 // this file; a nil error means it may. The engine decodes MOD/XM/IT/S3M only,
 // and the format detector reports other IT-family containers as ".it" because
@@ -88,7 +80,7 @@ var gotrackerFormats = map[string]bool{
 // reports it as unsupported on its own.
 func gotrackerSupports(path string) error {
 	ext := strings.ToLower(filepath.Ext(path))
-	if gotrackerFormats[ext] || !syntheticFormats[ext] {
+	if synth.GotrackerSupportsExtension(ext) || !syntheticFormats[ext] {
 		return nil
 	}
 	switch ext {
@@ -130,7 +122,7 @@ func (p *Player) openMIDISynth(path string, sr beep.SampleRate) error {
 		return fmt.Errorf("soundfont_path not configured for MIDI playback")
 	}
 
-	var cachedSF *meltysynth.SoundFont
+	var cachedSF *soundfont.SoundFont
 	if p.cachedSF != nil && p.cachedSFPath == p.sfPath {
 		cachedSF = p.cachedSF
 	}
@@ -144,7 +136,7 @@ func (p *Player) openMIDISynth(path string, sr beep.SampleRate) error {
 
 	mp.SetTitle(filepath.Base(path))
 	mp.SetArtist("MIDI")
-	mp.SetVolume(p.linearVolume)
+	mp.SetVolume(1)
 
 	p.synthCtrl = mp
 	p.synthActive = true
@@ -186,7 +178,7 @@ func (p *Player) openTrackerSynth(path, ext string, sr beep.SampleRate) error {
 		return err
 	}
 
-	ctrl.SetVolume(p.linearVolume)
+	ctrl.SetVolume(1)
 
 	p.synthCtrl = ctrl
 	p.synthActive = true
@@ -209,7 +201,7 @@ func (p *Player) playSynthetic() error {
 		return err
 	}
 
-	p.attachOutput(p.synthCtrl.Streamer())
+	p.attachOutput(p.synthCtrl.Streamer(), false)
 	p.isPlaying = true
 	p.isPaused = false
 	return nil

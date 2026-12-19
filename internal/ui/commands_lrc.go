@@ -64,6 +64,7 @@ func executeLrcCommand(m *Model, parts []string) (tea.Model, tea.Cmd) {
 
 // runLrcOn implements ":lrc on".
 func runLrcOn(m *Model, _ invocation) (tea.Model, tea.Cmd) {
+	m.invalidateLyricRequests()
 	if m.Audio.Lyrics != nil {
 		m.Audio.ShowLyrics = true
 		return m, nil
@@ -89,6 +90,7 @@ func runLrcOn(m *Model, _ invocation) (tea.Model, tea.Cmd) {
 
 // runLrcOff implements ":lrc off".
 func runLrcOff(m *Model, _ invocation) (tea.Model, tea.Cmd) {
+	m.invalidateLyricRequests()
 	m.Audio.ShowLyrics = false
 	return m, nil
 }
@@ -96,6 +98,7 @@ func runLrcOff(m *Model, _ invocation) (tea.Model, tea.Cmd) {
 // runLrcSwitch implements ":lrc switch <format>"; "online" fetches instead of
 // reading a sidecar.
 func runLrcSwitch(m *Model, inv invocation) (tea.Model, tea.Cmd) {
+	m.invalidateLyricRequests()
 	if len(inv.Parts) < 3 {
 		m.Error.Set(fmt.Sprintf("Usage: lrc switch <format> (available: %s)", strings.Join(lyrics.AvailableParsers(), ", ")), m.Config.Error.Duration)
 		return m, nil
@@ -127,6 +130,7 @@ func runLrcSwitch(m *Model, inv invocation) (tea.Model, tea.Cmd) {
 // negative "no lyrics" records) and refetch. The session cache is cleared
 // inside fetchLyricsManual.
 func runLrcRefresh(m *Model, _ invocation) (tea.Model, tea.Cmd) {
+	m.invalidateLyricRequests()
 	if m.Audio.Player == nil {
 		m.Error.Set("No audio loaded", m.Config.Error.Duration)
 		return m, nil
@@ -172,20 +176,16 @@ func runLrcAgent(m *Model, inv invocation) (tea.Model, tea.Cmd) {
 // runLrcDesktop implements ":lrc desktop": toggle the desktop lyrics window and
 // sync the change with the GUI if it is connected.
 func runLrcDesktop(m *Model, _ invocation) (tea.Model, tea.Cmd) {
-	m.setDesktopLyricsEnabled(!m.DesktopLyricsEnabled)
-	t := m.DesktopLyricsEnabled
-	if t {
-		m.Info.Set("Desktop lyrics: enabled", m.Config.Error.Duration)
-	} else {
-		m.Info.Set("Desktop lyrics: disabled", m.Config.Error.Duration)
+
+	value := []byte("true")
+	if m.DesktopLyricsEnabled {
+		value = []byte("false")
 	}
-	if m.ipcServer != nil {
-		_ = m.ipcServer.SendJSON(ipc.Message{
-			Type:   "desktop_lyrics",
-			Enable: &t,
-		})
+	cmd, err := m.saveGUIPreference(ipc.Message{Key: "desktop_lyrics.enabled", Value: value})
+	if err != nil {
+		m.Error.Set(err.Error(), m.Config.Error.Duration)
 	}
-	return m, nil
+	return m, cmd
 }
 
 func (m *Model) setDesktopLyricsEnabled(enabled bool) {

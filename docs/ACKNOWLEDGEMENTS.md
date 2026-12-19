@@ -23,14 +23,14 @@ The macOS bundle ships these as `LICENSE-MIT` and `LICENSE-GUI-MIT`.
 
 | Dependency | Version | License | Copyright |
 |---|---|---|---|
-| `charm.land/bubbletea/v2` | v2.1.1 | [MIT](#mit) | Copyright (c) 2020-2026 Charmbracelet, Inc. |
+| `charm.land/bubbletea/v2` | v2.3.0 | [MIT](#mit) | Copyright (c) 2020-2026 Charmbracelet, Inc. |
 | `charm.land/lipgloss/v2` | v2.0.6 | [MIT](#mit) | Copyright (c) 2021-2026 Charmbracelet, Inc. |
-| `charm.land/bubbles/v2` | v2.2.1 | [MIT](#mit) | Copyright (c) 2020-2026 Charmbracelet, Inc. |
+| `charm.land/bubbles/v2` | v2.2.2 | [MIT](#mit) | Copyright (c) 2020-2026 Charmbracelet, Inc. |
 | `charm.land/log/v2` | v2.0.1 | [MIT](#mit) | Copyright (c) 2022-2023 Charmbracelet, Inc |
 | `charm.land/huh/v2` | v2.0.3 | [MIT](#mit) | Copyright (c) 2023-2026 Charmbracelet, Inc. |
+| `github.com/bits-and-blooms/bitset` | v1.24.6 | [BSD-3-Clause](#bsd-3-clause-bitset) | Copyright (c) 2014 the bitset authors. All rights reserved. |
 | `github.com/gopxl/beep/v2` | v2.1.1 | [MIT](#mit) | Copyright (c) 2017 Michal Štrba |
 | `github.com/dhowden/tag` | v0.0.0-20240417053706-3d75831295e8 | [BSD-2-Clause](#bsd-2-clause) | Copyright 2015, David Howden |
-| `github.com/jpodeszfa/go-meltysynth/meltysynth` | v1.0.1 | [MIT](#mit) | MeltySynth: Copyright (C) 2021 Nobuaki Tanaka; Go-MeltySynth: Copyright (C) 2022 Nobuaki Tanaka |
 | `github.com/gotracker/playback` | v1.5.0 | [MIT](#mit) | Copyright (c) 2015 Jason Crawford |
 | `github.com/WhatDamon/go-amll-ttml-parser` | v0.0.0-20260918094540-d8fe6ac26bd6 | [MIT](#mit) | Copyright (c) 2026 Damon Lu |
 | `github.com/WhatDamon/go-nvaa-codec` | v0.0.0-20261009094822-0e5842a563d5 | [MIT](#mit) | Copyright (c) 2026 Damon Lu |
@@ -65,6 +65,7 @@ license still apply to that code.
 | Source | In tree | License | Copyright |
 |---|---|---|---|
 | `github.com/alicebob/alac` | `internal/audio/format/alac/` (modified) | [MIT](#mit) | Copyright (c) 2016 Harmen |
+| `github.com/jpodeszfa/go-meltysynth/meltysynth` | `internal/audio/soundfont/` (adapted) | [MIT](#mit) | MeltySynth: Copyright (C) 2021 Nobuaki Tanaka; Go-MeltySynth: Copyright (C) 2022 Nobuaki Tanaka |
 | `github.com/go-musicfox/go-musicfox` | `internal/mediactl/controller_darwin.go` (reference) | [MIT](#mit)[^musicfox] | Copyright (c) 2015 - present Microsoft Corporation |
 
 [^musicfox]: Reproduced as upstream ships it. Upstream later declared GPL-3.0 in its
@@ -407,6 +408,36 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~
 
+### BSD-3-Clause (bitset)
+
+~~~
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+~~~
+
 ### BSD-3-Clause (libopenmpt)
 
 ~~~
@@ -533,4 +564,3 @@ required `.tbd` files, which is why we choose to still use the normal SPDX
 identifiers in the crates (Xcode is required to use the crates, and when using
 Xcode you have already agreed to the Xcode license).
 ~~~
-

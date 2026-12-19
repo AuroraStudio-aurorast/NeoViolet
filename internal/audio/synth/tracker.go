@@ -1,6 +1,7 @@
 package synth
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -134,8 +135,9 @@ func buildTrackerPlayer(path, ext string, sampleRate beep.SampleRate) (*TrackerP
 	})
 	tp.sampler = out
 
-	dryMachine, _ := machine.NewMachine(songData, us)
-	tp.duration = computeDuration(dryMachine, sampleRate)
+	if duration, ok := trackerSongDuration(context.Background(), songData, us, sampleRate); ok {
+		tp.duration = duration
+	}
 
 	tp.machine = mach
 	return tp, nil
@@ -263,7 +265,7 @@ func (p *TrackerPlayer) handleSeek(samples [][2]float64, vs float64, elapsed *ti
 
 func (p *TrackerPlayer) fillSamples(samples [][2]float64, vs float64, elapsed *time.Duration, duration time.Duration) {
 	for i := range samples {
-		if *elapsed >= duration {
+		if duration > 0 && *elapsed >= duration {
 			p.mu.Lock()
 			p.finished = true
 			p.isPlaying = false
@@ -414,25 +416,4 @@ func formatDisplayName(key string) string {
 	default:
 		return key
 	}
-}
-
-func computeDuration(mach machine.MachineTicker, sampleRate beep.SampleRate) time.Duration {
-	ch := make(chan *output.PremixData, 1)
-	tempOut := sampler.NewSampler(int(sampleRate), 2, 1.0, func(premix *output.PremixData) {
-		ch <- premix
-	})
-
-	totalSamples := 0
-	for {
-		err := mach.Tick(tempOut)
-		if errors.Is(err, song.ErrStopSong) {
-			break
-		}
-		premix := <-ch
-		totalSamples += premix.SamplesLen
-	}
-	if totalSamples == 0 {
-		return 0
-	}
-	return time.Duration(totalSamples) * time.Second / time.Duration(sampleRate)
 }

@@ -31,6 +31,7 @@ func (a *AudioState) SetPlaying(playing bool) error {
 			a.IsPlaying = a.Player.IsPlaying()
 			return fmt.Errorf("playback failed: %w", err)
 		}
+		a.playbackRevision++
 	} else if !playing && a.Player.IsPlaying() {
 		a.Player.Pause()
 	}
@@ -103,6 +104,7 @@ func (a *AudioState) UpdatePosition() {
 	if a.Player == nil {
 		return
 	}
+	a.IsPlaying = a.Player.IsPlaying()
 	pos := a.Player.Position()
 	dur := a.Player.Duration()
 
@@ -129,7 +131,9 @@ func (a *AudioState) SeekPlayer(pos time.Duration) error {
 		return nil
 	}
 	logger.Debug("SeekPlayer", "position", pos)
-	if err := a.Player.Seek(pos); err != nil {
+	err := a.Player.Seek(pos)
+	a.IsPlaying = a.Player.IsPlaying()
+	if err != nil {
 		return err
 	}
 	a.seekRevision++
@@ -139,23 +143,30 @@ func (a *AudioState) SeekPlayer(pos time.Duration) error {
 
 // SeekRelative seeks forward or backward by the given delta.
 func (a *AudioState) SeekRelative(delta time.Duration) time.Duration {
+	position, err := a.seekRelative(delta)
+	if err != nil {
+		logger.Warn("Seek failed", "err", err)
+	}
+	return position
+}
+
+func (a *AudioState) seekRelative(delta time.Duration) (time.Duration, error) {
 	if a.Player == nil {
-		return 0
+		return 0, nil
 	}
 	current := a.Player.Position()
-	newPos := current + delta
-	if newPos < 0 {
-		newPos = 0
+	if delta > 0 {
+		delta = min(delta, math.MaxInt64-current)
 	}
-	if a.Duration > 0 && newPos > a.Duration {
-		newPos = a.Duration
+	newPos := max(0, current+delta)
+	if a.Duration > 0 {
+		newPos = min(newPos, a.Duration)
 	}
 	logger.Debug("SeekRelative", "delta", delta, "from", current, "to", newPos)
 	if err := a.SeekPlayer(newPos); err != nil {
-		logger.Warn("Seek failed", "err", err)
-		return current
+		return current, err
 	}
-	return newPos
+	return newPos, nil
 }
 
 // UpdateLyricIndex computes the active lyric line for the current position.
