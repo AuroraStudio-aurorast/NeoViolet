@@ -37,15 +37,21 @@ func (p *pageState) initSettings(cfg config.Config) {
 	p.changed = map[string]bool{}
 	p.dirty = false
 	p.baseFormats = slices.Clone(cfg.Lyrics.FormatPriority)
-	p.formats = slices.Clone(cfg.Lyrics.FormatPriority)
-	for _, name := range append([]string{"embedded"}, append(lyrics.AvailableParsers(), "online")...) {
+	p.initFormats(cfg.Lyrics.FormatPriority)
+}
+
+// Keep the configured selectors in order, including unknown names from
+// other versions. Additional registered formats start disabled.
+func (p *pageState) initFormats(priority []string) {
+	p.formats = slices.Clone(priority)
+	for _, name := range append(lyrics.AvailableParsers(), string(lyrics.Online)) {
 		if !slices.Contains(p.formats, name) {
 			p.formats = append(p.formats, name)
 		}
 	}
 	p.enabled = make([]bool, len(p.formats))
-	for i, name := range p.formats {
-		p.enabled[i] = slices.Contains(cfg.Lyrics.FormatPriority, name)
+	for i := range priority {
+		p.enabled[i] = true
 	}
 }
 
@@ -182,10 +188,10 @@ func (m *Model) finishSettingsSave(msg configSavedMsg) tea.Cmd {
 	if msg.job.changed["library.roots"] {
 		cmds = append(cmds, m.rescanLibrary())
 	}
-	if msg.job.changed["accent.auto_accent"] && cfg.Accent.IsEnabled() && m.Audio.Player != nil {
+	if msg.job.changed["accent.auto_accent"] && cfg.Accent.IsEnabled() && m.Audio.HasPlayer() {
 		cmds = append(cmds, loadAccentCmd(m.Audio.Player, m.activeGeneration))
 	}
-	if msg.job.changed["lyrics.enabled"] && cfg.Lyrics.Enabled && m.Audio.Player != nil && m.Audio.Lyrics == nil {
+	if msg.job.changed["lyrics.enabled"] && cfg.Lyrics.Enabled && m.Audio.HasPlayer() && m.Audio.Lyrics == nil {
 		cmds = append(cmds, m.loadSettingsLyrics())
 	}
 	return tea.Batch(cmds...)

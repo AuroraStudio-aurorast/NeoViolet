@@ -58,10 +58,6 @@ type pageState struct {
 func newPageState() *pageState {
 	return &pageState{
 		scopes: []string{"All tracks"}, visible: []library.Track{},
-		effect:   0,
-		settings: samplePageSettings(),
-		formats:  []string{"embedded", "lrc", "spl", "ttml", "qrc", "yrc", "eslrc", "lys", "online"},
-		enabled:  []bool{true, true, true, true, true, true, true, true, true},
 	}
 }
 

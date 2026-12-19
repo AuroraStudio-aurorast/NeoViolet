@@ -91,7 +91,7 @@ func formatSettingValue(key string, value any) string {
 			return fmt.Sprintf("%d folders", len(v))
 		}
 		if key == "lyrics.format_priority" {
-			return fmt.Sprintf("%d formats · reorder…", len(v))
+			return priorityLabel(len(v))
 		}
 		parts := make([]string, 0, len(v))
 		for _, item := range v {
@@ -282,11 +282,15 @@ func parseSetting(f pageSetting, text string) (any, error) {
 	return n, nil
 }
 
+func priorityLabel(count int) string {
+	return fmt.Sprintf("%d formats · reorder…", count)
+}
+
 func (p *pageState) setFormatDraft(order []string) {
 	p.draft.Lyrics.FormatPriority = slices.Clone(order)
 	for i := range p.settings {
 		if p.settings[i].key == "lyrics.format_priority" {
-			p.settings[i].value = fmt.Sprintf("%d formats · reorder…", len(order))
+			p.settings[i].value = priorityLabel(len(order))
 		}
 	}
 	if slices.Equal(order, p.baseFormats) {
@@ -302,17 +306,7 @@ func (p *pageState) resetSetting(index int) error {
 	}
 	if p.settings[index].key == "lyrics.format_priority" {
 		p.setFormatDraft(config.DefaultConfig().Lyrics.FormatPriority)
-		formats := slices.Clone(p.draft.Lyrics.FormatPriority)
-		for _, name := range p.formats {
-			if !slices.Contains(formats, name) {
-				formats = append(formats, name)
-			}
-		}
-		p.formats = formats
-		p.enabled = make([]bool, len(p.formats))
-		for i, name := range p.formats {
-			p.enabled[i] = slices.Contains(p.draft.Lyrics.FormatPriority, name)
-		}
+		p.initFormats(p.draft.Lyrics.FormatPriority)
 		return nil
 	}
 	return p.setDraftField(index, p.settings[index].initial)
