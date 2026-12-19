@@ -122,6 +122,7 @@ func (c *Controller) Submit(cmd Command) Result {
 		}
 		intent, exhausted := c.List.Step(delta, c.Mode, c.Intent)
 		if exhausted {
+			c.queueRevision++
 			return c.result(Exhausted, nil)
 		}
 		if intent != nil {
@@ -248,6 +249,7 @@ func (c *Controller) begin(path string, intent *queue.Intent, seek time.Duration
 func (c *Controller) advance() Result {
 	intent, rewind, exhausted := c.List.Advance(c.Mode)
 	if exhausted {
+		c.queueRevision++
 		return c.result(Exhausted, nil)
 	}
 	if rewind {
