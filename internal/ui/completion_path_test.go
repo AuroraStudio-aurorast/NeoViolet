@@ -36,7 +36,7 @@ func TestPathCandidatesFiltersAndOrders(t *testing.T) {
 
 	// d.mid is the regression guard for the synthetic half of playableExt:
 	// format.IsSupportedExt(".mid") is false, so it is listed only when
-	// audio.IsSyntheticFormat is consulted as well.
+	// format.IsSyntheticFormat is consulted as well.
 	want := []string{root + "/Album/", root + "/a.flac", root + "/b.mp3", root + "/d.mid"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("candidates = %v, want %v (dirs first, .txt filtered, dotfiles hidden, synthetic kept)", got, want)

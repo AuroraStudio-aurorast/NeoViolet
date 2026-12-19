@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/format"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/synth"
 )
 
@@ -116,11 +117,11 @@ func TestOpenTrackerFallbackHelper(t *testing.T) {
 	if formats := synth.OpenmptSupportedFormats(); formats != nil {
 		t.Errorf("OpenmptSupportedFormats() = %v, want nil without libopenmpt", formats)
 	}
-	if !IsSyntheticFormat(".mod") {
-		t.Error(`IsSyntheticFormat(".mod") = false, want true: the built-in extension table works without libopenmpt`)
+	if !format.IsSyntheticFormat(".mod") {
+		t.Error(`format.IsSyntheticFormat(".mod") = false, want true: the built-in extension table works without libopenmpt`)
 	}
-	if IsSyntheticFormat(".mp3") {
-		t.Error(`IsSyntheticFormat(".mp3") = true, want false`)
+	if format.IsSyntheticFormat(".mp3") {
+		t.Error(`format.IsSyntheticFormat(".mp3") = true, want false`)
 	}
 
 	// Proof that the contract was actually checked. The parent fails a skip that

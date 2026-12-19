@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/format"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/cover"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 )
@@ -51,7 +52,7 @@ func (p *decodedSource) openBytes(ctx context.Context, name string, data []byte)
 
 	// Synthetic formats (MIDI, tracker) and APE require a file path.
 	// Write to a temp file and delegate to normal Open.
-	if isSyntheticFormat(synthExt) || ext == ".ape" {
+	if format.IsSyntheticFormat(synthExt) || ext == ".ape" {
 		tmpFile, err := os.CreateTemp("", "neoviolet-stdin-*"+ext)
 		if err != nil {
 			return fmt.Errorf("create temp file: %w", err)

@@ -8,21 +8,6 @@ import (
 	"github.com/gopxl/beep/v2"
 )
 
-func TestIsSyntheticFormat(t *testing.T) {
-	// Tracker and MIDI formats are always synthetic, including the IT-family
-	// containers such as .mptm that only libopenmpt can actually decode.
-	for _, ext := range []string{".mid", ".midi", ".mod", ".xm", ".s3m", ".it", ".mptm"} {
-		if !IsSyntheticFormat(ext) {
-			t.Errorf("IsSyntheticFormat(%q) = false, want true", ext)
-		}
-	}
-	for _, ext := range []string{".mp3", ".flac", ".wav", ".ogg", ".ape"} {
-		if IsSyntheticFormat(ext) {
-			t.Errorf("IsSyntheticFormat(%q) = true, want false", ext)
-		}
-	}
-}
-
 func TestPlayerPlayPauseResume(t *testing.T) {
 	if os.Getenv("TEST_AUDIO") == "" {
 		t.Skip("Set TEST_AUDIO=1 and provide file via TEST_FILE to run audio tests")

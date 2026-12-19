@@ -110,7 +110,7 @@ func (p *decodedSource) openURL(ctx context.Context, urlStr string) error {
 	if !format.IsSupportedExt(ext) {
 		ext = format.MIMETypeToExt(resp.Header.Get("Content-Type"))
 	}
-	if isSyntheticFormat(ext) {
+	if format.IsSyntheticFormat(ext) {
 		_ = resp.Body.Close()
 		return fmt.Errorf("remote playback of %s format is not supported", ext)
 	}
@@ -129,7 +129,7 @@ func (p *decodedSource) openURL(ctx context.Context, urlStr string) error {
 	if detectErr == nil {
 		ext = detected
 	}
-	if isSyntheticFormat(ext) {
+	if format.IsSyntheticFormat(ext) {
 		return fmt.Errorf("remote playback of %s format is not supported", ext)
 	}
 	if ext == "" {

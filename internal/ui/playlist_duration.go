@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/format"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playlist"
 )
@@ -43,5 +42,5 @@ func probePlaylistPath(path string) bool {
 		return false
 	}
 	ext := strings.ToLower(filepath.Ext(path))
-	return ext == ".ape" || audio.IsSyntheticFormat(ext)
+	return ext == ".ape" || format.IsSyntheticFormat(ext)
 }

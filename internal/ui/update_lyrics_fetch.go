@@ -11,7 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/format"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
@@ -31,7 +31,7 @@ func (m *Model) maybeFetchLyrics(path string) tea.Cmd {
 	if title == "" || artist == "" || artist == "Unknown Artist" {
 		return nil
 	}
-	if audio.IsSyntheticFormat(filepath.Ext(path)) {
+	if format.IsSyntheticFormat(filepath.Ext(path)) {
 		return nil
 	}
 	baseURL := effectiveBaseURL(fetchCfg.BaseURL)

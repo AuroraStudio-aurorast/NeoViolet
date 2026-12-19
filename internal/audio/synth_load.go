@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/format"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/soundfont"
 	"github.com/gopxl/beep/v2"
 
@@ -25,50 +26,6 @@ func (p *Player) UnloadSoundfont() {
 	}
 }
 
-var syntheticFormats = map[string]bool{
-	".mid":  true,
-	".midi": true,
-	".mod":  true,
-	".xm":   true,
-	".s3m":  true,
-	".it":   true,
-	".mptm": true,
-	".stm":  true,
-	".nst":  true,
-	".wow":  true,
-	".ult":  true,
-	".669":  true,
-	".mtm":  true,
-	".mdl":  true,
-	".far":  true,
-	".ptm":  true,
-	".okt":  true,
-	".dmf":  true,
-	".dbm":  true,
-	".digi": true,
-	".imf":  true,
-	".j2b":  true,
-	".mo3":  true,
-	".umx":  true,
-	".gdm":  true,
-}
-
-func isSyntheticFormat(ext string) bool {
-	if syntheticFormats[ext] {
-		return true
-	}
-	for _, se := range synth.OpenmptSupportedFormats() {
-		if "."+se == ext {
-			return true
-		}
-	}
-	return false
-}
-
-// IsSyntheticFormat reports whether ext is a synthesized format (MIDI/tracker)
-// that typically carries no lyrics, so online lyric fetch is skipped for it.
-func IsSyntheticFormat(ext string) bool { return isSyntheticFormat(ext) }
-
 // gotrackerSupports reports whether the built-in tracker engine may be handed
 // this file; a nil error means it may. The engine decodes MOD/XM/IT/S3M only,
 // and the format detector reports other IT-family containers as ".it" because
@@ -79,12 +36,7 @@ func IsSyntheticFormat(ext string) bool { return isSyntheticFormat(ext) }
 // reports it as unsupported on its own.
 func gotrackerSupports(path string) error {
 	ext := strings.ToLower(filepath.Ext(path))
-	if synth.GotrackerSupportsExtension(ext) || !syntheticFormats[ext] {
-		return nil
-	}
-	switch ext {
-	case ".mid", ".midi":
-		// MIDI comes from a SoundFont on its own path, not from this engine.
+	if !format.RequiresOpenMPT(ext) {
 		return nil
 	}
 	return fmt.Errorf("%s needs libopenmpt: the built-in tracker engine decodes MOD, XM, IT and S3M only", strings.ToUpper(ext))

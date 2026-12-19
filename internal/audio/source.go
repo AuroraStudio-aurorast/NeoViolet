@@ -94,7 +94,7 @@ func (p *decodedSource) openPath(ctx context.Context, path string) error {
 		synthExt = filepath.Ext(path)
 	}
 
-	if isSyntheticFormat(synthExt) {
+	if format.IsSyntheticFormat(synthExt) {
 		_ = file.Close()
 		logger.Info("Detected synthetic format", "path", path, "ext", synthExt)
 		return p.openSynthetic(path, synthExt)

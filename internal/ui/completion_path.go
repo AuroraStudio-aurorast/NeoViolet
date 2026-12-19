@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/format"
 )
 
@@ -56,7 +55,7 @@ func scanFor(prefix string) pathScan {
 // a registered decoder or a synthetic (MIDI/tracker) format.
 func playableExt(ext string) bool {
 	ext = strings.ToLower(ext)
-	return format.IsSupportedExt(ext) || audio.IsSyntheticFormat(ext)
+	return format.IsSupportedExt(ext) || format.IsSyntheticFormat(ext)
 }
 
 // pathCandidates lists what could follow a typed path: every directory plus the
