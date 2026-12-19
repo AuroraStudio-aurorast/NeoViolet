@@ -29,18 +29,22 @@ func (m *Model) beginDisplay(s playback.Snapshot, startup bool) {
 		m.preferredLyricFormat = m.Audio.Lyrics.Format
 	}
 	if !s.HasTrack && s.TrackID != m.activeGeneration {
-		m.followTrackAnimation = m.followTrackAnimation || m.animVisible() || m.animAuto() || m.Anim.Loading
-		m.heldTrackAnimation = m.heldTrackAnimation || m.Anim.Held()
-		m.cancelLyricRequest()
-		m.Audio.resetTrackDisplay()
-		m.Accent = nil
-		m.LyricsFetching = false
-		m.Anim.Close()
-		m.activeGeneration = s.TrackID
-		m.rebuildProgressBar()
+		m.clearTrackDisplay(s.TrackID)
 	}
 	m.Loading, m.switchingTrack, m.loadingTick = true, !startup, 0
 	fmt.Fprint(os.Stdout, "\033]9;4;3;0\a")
+}
+
+func (m *Model) clearTrackDisplay(trackID int) {
+	m.followTrackAnimation = m.followTrackAnimation || m.animVisible() || m.animAuto() || m.Anim.Loading
+	m.heldTrackAnimation = m.heldTrackAnimation || m.Anim.Held()
+	m.cancelLyricRequest()
+	m.Audio.resetTrackDisplay()
+	m.Accent = nil
+	m.LyricsFetching = false
+	m.Anim.Close()
+	m.activeGeneration = trackID
+	m.rebuildProgressBar()
 }
 
 func (m *Model) playbackEvent(r playback.Result) tea.Cmd {
@@ -61,6 +65,9 @@ func (m *Model) playbackEvent(r playback.Result) tea.Cmd {
 		return nil
 	}
 	m.project(s)
+	if r.FallbackFrom != "" && r.Err == nil {
+		m.Info.Set(fmt.Sprintf("%s unavailable; using %s for playback", r.FallbackFrom, s.Backend), 180)
+	}
 	switch r.Event {
 	case playback.Loading:
 		m.beginDisplay(s, false)
@@ -68,11 +75,15 @@ func (m *Model) playbackEvent(r playback.Result) tea.Cmd {
 		m.loadGeneration = s.LoadID
 		m.Loading, m.switchingTrack, m.loadingTick = true, true, 0
 	case playback.BackendSwitched, playback.BackendSwitchFailed:
-		// A backend handoff preserves the accepted song, sidecars and queue.
+		// A failed manual switch keeps the active player. Failed recovery
+		// after a crash can leave no usable transport.
+		if !s.HasTrack && s.TrackID != m.activeGeneration {
+			m.clearTrackDisplay(s.TrackID)
+		}
 		m.finishAudioLoad()
 		if r.Err != nil {
 			m.Error.Set(fmt.Sprintf("Backend switch failed: %v", r.Err), 150)
-		} else {
+		} else if r.FallbackFrom == "" {
 			m.Info.SetSuccess(backendStatus(s), 120)
 		}
 	case playback.Rewound:

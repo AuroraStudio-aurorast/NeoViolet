@@ -110,7 +110,7 @@ func (m *Model) activate(cfg *config.Config) {
 		}
 	}
 	engine := playback.NewEngine(&playback.Controller{
-		Backend: name, Resolve: backend.Factory, Factory: factory, Input: media.ReadStdin,
+		Fallback: "beep", Backend: name, Resolve: backend.Factory, Factory: factory, Input: media.ReadStdin,
 		Session: playback.Session{Volume: cfg.DefaultVolume},
 	})
 	m.host = app.NewHost(engine)
