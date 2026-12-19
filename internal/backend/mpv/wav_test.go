@@ -66,8 +66,11 @@ type cancelPartialWAV struct {
 func (c cancelPartialWAV) Err() error {
 	entries, _ := os.ReadDir(c.dir)
 	for _, entry := range entries {
-		if info, err := entry.Info(); err == nil && info.Size() > 44 {
-			c.cancel()
+		files, _ := os.ReadDir(filepath.Join(c.dir, entry.Name()))
+		if len(files) == 1 {
+			if info, err := files[0].Info(); err == nil && info.Size() > 44 {
+				c.cancel()
+			}
 		}
 	}
 	return c.Context.Err()

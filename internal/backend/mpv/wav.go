@@ -8,37 +8,28 @@ import (
 	"io"
 	"math"
 	"os"
-	"sync"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/pcm"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
 )
 
-type renderedWAV struct {
-	path   string
-	remove func() error
-}
+type renderedWAV struct{ *media.Source }
 
-func (w *renderedWAV) Path() string { return w.path }
-func (w *renderedWAV) Close() error { return w.remove() }
+func (w *renderedWAV) Path() string { return w.File().Name() }
 
 // prepareWAV leaves r with the caller. Close the result after mpv releases it.
 func prepareWAV(ctx context.Context, r *pcm.Reader) (*renderedWAV, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	f, err := os.CreateTemp("", "neoviolet-*.wav")
+	input, err := media.NewWAV()
 	if err != nil {
 		return nil, err
 	}
-	path := f.Name()
-	err = writeWAV(ctx, f, r)
-	if err = errors.Join(err, f.Close(), ctx.Err()); err != nil {
-		return nil, errors.Join(err, os.Remove(path))
+	if err = errors.Join(writeWAV(ctx, input.File(), r), ctx.Err()); err != nil {
+		return nil, errors.Join(err, input.Close())
 	}
-	return &renderedWAV{
-		path:   path,
-		remove: sync.OnceValue(func() error { return os.Remove(path) }),
-	}, nil
+	return &renderedWAV{input}, nil
 }
 
 func writeWAV(ctx context.Context, f *os.File, r *pcm.Reader) error {

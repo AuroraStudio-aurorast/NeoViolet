@@ -130,6 +130,10 @@ func (p *player) open(ctx context.Context, input *media.Source, buffered bool) e
 		p.session, p.input = s, input
 		return nil
 	}
+	if errors.Is(err, playback.ErrBackendUnavailable) {
+		p.input = input
+		return err
+	}
 	if !errors.Is(err, errFormat) {
 		_ = input.Close()
 		return err
@@ -155,13 +159,30 @@ func (p *player) render(ctx context.Context, input *media.Source) error {
 	if err != nil {
 		return err
 	}
+	d.Source.Path, d.Source.Title, d.Source.Remote = p.path, p.tags.Title, input.Remote
 	p.session, err = start(ctx, p.executable, p.args, d.Path())
+	if errors.Is(err, playback.ErrBackendUnavailable) {
+		p.delivery = d
+		return err
+	}
 	if err != nil {
 		_ = d.Close()
 		return err
 	}
 	p.delivery = d
 	return nil
+}
+
+// DetachInput transfers the acquired audio after a process failure. The
+// replacement can reuse a signed download, stdin or a fully rendered WAV.
+func (p *player) DetachInput() *media.Source {
+	if d := p.delivery; d != nil {
+		p.delivery = nil
+		return d.Source
+	}
+	input := p.input
+	p.input = nil
+	return input
 }
 
 func (p *player) Close() error {

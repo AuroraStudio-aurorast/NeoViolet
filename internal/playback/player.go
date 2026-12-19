@@ -7,7 +7,12 @@ import (
 	"errors"
 	"image"
 	"time"
+
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
 )
+
+// ErrBackendUnavailable indicates a failed transport, not a media error.
+var ErrBackendUnavailable = errors.New("playback backend unavailable")
 
 // Player controls one prepared track. PlaybackEnd distinguishes a natural
 // end from pause, stop, and playback failure even without a known duration.
@@ -53,6 +58,23 @@ type Source struct {
 
 // Prepare returns a paused player. Only success transfers ownership to the caller.
 func (f PlayerFactory) Prepare(ctx context.Context, source Source, opts Options) (Player, error) {
+	p, err := f.prepare(ctx, source, opts, nil)
+	if err != nil && p != nil {
+		_ = p.Close()
+		return nil, err
+	}
+	return p, err
+}
+
+// The controller may recover the input from a failed player before closing it.
+func (f PlayerFactory) prepare(ctx context.Context, source Source, opts Options, input *media.Source) (Player, error) {
+	if input != nil {
+		defer func() {
+			if input != nil {
+				_ = input.Close()
+			}
+		}()
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -64,13 +86,26 @@ func (f PlayerFactory) Prepare(ctx context.Context, source Source, opts Options)
 		return nil, errors.New("factory returned no player")
 	}
 	var err error
-	if source.Data != nil {
+	if input != nil {
+		target, ok := p.(interface {
+			OpenMedia(context.Context, *media.Source) error
+		})
+		if !ok {
+			_ = p.Close()
+			return nil, errors.New("backend cannot reuse acquired media")
+		}
+		err = target.OpenMedia(ctx, input)
+		input = nil
+	} else if source.Data != nil {
 		err = p.OpenReaderContext(ctx, source.Path, source.Data)
 	} else {
 		err = p.OpenContext(ctx, source.Path)
 	}
 	if err == nil {
 		err = ctx.Err()
+	}
+	if errors.Is(err, ErrBackendUnavailable) && ctx.Err() == nil {
+		return p, err
 	}
 	if err != nil {
 		_ = p.Close()

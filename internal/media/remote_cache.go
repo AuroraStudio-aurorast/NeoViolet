@@ -41,6 +41,10 @@ func copyAudio(file *os.File, body io.Reader, limit int64) error {
 	return err
 }
 
+// NewWAV reserves a private, seekable file for rendered audio. Its owner
+// must close the source after the final reader releases the file.
+func NewWAV() (*Source, error) { return newCache(".wav") }
+
 func newCache(ext string) (*Source, error) {
 	dir, err := os.MkdirTemp("", "neoviolet-*")
 	if err != nil {

@@ -9,11 +9,13 @@ import (
 	"os/exec"
 	"sync"
 	"time"
+
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
 var (
 	errFormat       = errors.New("mpv cannot decode this audio format")
-	errDisconnected = errors.New("mpv IPC disconnected")
+	errDisconnected = fmt.Errorf("%w: mpv IPC disconnected", playback.ErrBackendUnavailable)
 	errPlatform     = errors.New("the mpv backend requires macOS, Linux or Windows")
 )
 
@@ -57,14 +59,21 @@ func start(ctx context.Context, executable string, args []string, path string) (
 	cmd := exec.Command(executable, args...)
 	conn, err := launch(cmd)
 	if err != nil {
-		return nil, fmt.Errorf("start mpv: %w", err)
+		return nil, fmt.Errorf("%w: start mpv: %w", playback.ErrBackendUnavailable, err)
 	}
 	s := &session{cmd: cmd, conn: conn, paused: true, ready: make(chan error, 1), done: make(chan struct{}), replies: make(chan message, 1)}
 	go s.read()
+	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	if err := s.prepare(ctx, path); err != nil {
 		s.close()
+		if parent.Err() != nil {
+			return nil, parent.Err()
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			return nil, fmt.Errorf("%w: mpv startup timed out", playback.ErrBackendUnavailable)
+		}
 		return nil, err
 	}
 	return s, nil
@@ -73,7 +82,7 @@ func start(ctx context.Context, executable string, args []string, path string) (
 func (s *session) prepare(ctx context.Context, path string) error {
 	for i, name := range []string{"time-pos", "duration", "eof-reached"} {
 		if _, err := s.command(ctx, "observe_property", i+1, name); err != nil {
-			return err
+			return fmt.Errorf("%w: mpv IPC setup: %w", playback.ErrBackendUnavailable, err)
 		}
 	}
 	if _, err := s.command(ctx, "loadfile", path, "replace"); err != nil {
@@ -169,7 +178,7 @@ func (s *session) command(ctx context.Context, args ...any) (json.RawMessage, er
 			return nil, ctx.Err()
 		case <-timer.C:
 			_ = s.conn.Close()
-			return nil, errors.New("mpv command timed out")
+			return nil, fmt.Errorf("%w: mpv command timed out", playback.ErrBackendUnavailable)
 		case <-s.done:
 			return nil, errDisconnected
 		}
