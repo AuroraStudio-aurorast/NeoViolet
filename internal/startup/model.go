@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/synth"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
@@ -55,7 +56,7 @@ func New(path string, cfg *config.Config, needsWizard bool, seek time.Duration, 
 	hint := os.Getenv("TERM_PROGRAM") == "neoviolet-gui"
 	if hint {
 		var err error
-		m.server, err = ipc.NewServer()
+		m.server, err = ipc.NewServer(synth.OpenmptVersion())
 		if err != nil {
 			logger.Warn("Startup IPC unavailable", "err", err)
 		}

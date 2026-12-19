@@ -13,7 +13,7 @@ import (
 )
 
 func TestAuthenticationAcknowledged(t *testing.T) {
-	s, err := NewServer()
+	s, err := NewServer("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestAuthenticationAcknowledged(t *testing.T) {
 }
 
 func TestServerLifecycle(t *testing.T) {
-	s, err := NewServer()
+	s, err := NewServer("")
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
 	}

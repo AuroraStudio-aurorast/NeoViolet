@@ -34,7 +34,7 @@ func sessionClient(t *testing.T, s *Server, initial string) (net.Conn, *bufio.Re
 }
 
 func TestServerAcceptsAndReconnects(t *testing.T) {
-	s, err := NewServer()
+	s, err := NewServer("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestServerAcceptsAndReconnects(t *testing.T) {
 }
 
 func TestServerKeepsPipelinedAuthenticationRequests(t *testing.T) {
-	s, err := NewServer()
+	s, err := NewServer("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestServerKeepsPipelinedAuthenticationRequests(t *testing.T) {
 }
 
 func TestServerDeliversBurstWithoutDroppingCommands(t *testing.T) {
-	s, err := NewServer()
+	s, err := NewServer("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestSlowPeerCannotBlockProducersAndLatestLyricsSurvive(t *testing.T) {
 }
 
 func TestCloseInterruptsUnauthenticatedClientAndIsIdempotent(t *testing.T) {
-	s, err := NewServer()
+	s, err := NewServer("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestCloseInterruptsUnauthenticatedClientAndIsIdempotent(t *testing.T) {
 }
 
 func TestInvalidAuthenticationDoesNotConsumeTheListener(t *testing.T) {
-	s, err := NewServer()
+	s, err := NewServer("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestInvalidAuthenticationDoesNotConsumeTheListener(t *testing.T) {
 }
 
 func TestCloseFlushesQueuedControlMessages(t *testing.T) {
-	s, err := NewServer()
+	s, err := NewServer("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestCloseFlushesQueuedControlMessages(t *testing.T) {
 }
 
 func TestObsoleteSessionCannotWriteToNewClient(t *testing.T) {
-	s, err := NewServer()
+	s, err := NewServer("")
 	if err != nil {
 		t.Fatal(err)
 	}

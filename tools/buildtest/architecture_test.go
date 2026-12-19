@@ -12,7 +12,7 @@ import (
 // reintroduce the backend through another package. Tests may use real fixtures.
 func TestArchitectureDependencies(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), "go", "list", "-json=ImportPath,Deps",
-		"./internal/playback/...", "./internal/lyrics/...", "./internal/ipc/...", "./internal/ui/...")
+		"./internal/media/...", "./internal/audio/pcm/...", "./internal/audio/internal/source/...", "./internal/playback/...", "./internal/lyrics/...", "./internal/ipc/...", "./internal/ui/...")
 	cmd.Dir = "../.."
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -40,8 +40,7 @@ func TestArchitectureDependencies(t *testing.T) {
 }
 
 func forbiddenDependency(pkg, dep string) bool {
-	// The UI uses audio/format for probes and IPC reads a synth version.
-	// Neither needs the player, the device driver or the speaker singleton.
+	// Discovery, decoding and presentation never require the local speaker.
 	if dep == "audio" || under(dep, "github.com/gopxl/beep/v2/speaker") || under(dep, "github.com/ebitengine/oto") {
 		return true
 	}
@@ -53,7 +52,10 @@ func forbiddenDependency(pkg, dep string) bool {
 	}
 	if under(pkg, "ipc") {
 		// Config shares the list of queue modes, but IPC must not drive playback.
-		return dep == "playback" || under(dep, "lyrics")
+		return dep == "playback" || under(dep, "audio") || under(dep, "lyrics")
+	}
+	if under(pkg, "audio") {
+		return under(dep, "ipc") || dep == "playback" || under(dep, "lyrics")
 	}
 	if under(dep, "ipc") || under(dep, "audio") || under(dep, "github.com/gopxl/beep") {
 		return true

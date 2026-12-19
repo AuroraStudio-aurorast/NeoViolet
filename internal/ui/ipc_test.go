@@ -42,7 +42,7 @@ func ipcModel(t *testing.T) (*Model, net.Conn, *json.Decoder) {
 	config.SetXDGConfig(true)
 	t.Cleanup(func() { config.SetXDGConfig(false) })
 	m := setupModel()
-	s, err := ipc.NewServer()
+	s, err := ipc.NewServer("")
 	if err != nil {
 		t.Fatal(err)
 	}

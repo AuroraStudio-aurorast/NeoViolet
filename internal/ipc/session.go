@@ -92,7 +92,7 @@ func (s *Server) serve(conn net.Conn) {
 	if !scanner.Scan() || strings.TrimSpace(scanner.Text()) != s.secret {
 		return
 	}
-	hello, err := json.Marshal(Hello())
+	hello, err := json.Marshal(Hello(s.openmptVersion))
 	if err != nil {
 		return
 	}

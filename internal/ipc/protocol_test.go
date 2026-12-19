@@ -20,7 +20,7 @@ func TestCrossLanguageProtocolFixturePreservesZerosAndPaths(t *testing.T) {
 	if err := json.Unmarshal(data, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	fixtureHello := Hello()
+	fixtureHello := Hello("")
 	fixtureHello.LibopenmptVersion = "0.8.9" // Fixed transport sample, independent of the host library.
 	messages := map[string]Message{
 		"hello":                fixtureHello,
@@ -80,7 +80,7 @@ func TestHandshakeDescribesTheRunningPlayer(t *testing.T) {
 	original := version.Version
 	version.Version = "v9.8.7-test"
 	t.Cleanup(func() { version.Version = original })
-	data, err := json.Marshal(Hello())
+	data, err := json.Marshal(Hello(""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestHandshakeDescribesTheRunningPlayer(t *testing.T) {
 
 func TestHandshakeReportsTheResolvedOpenmptVersion(t *testing.T) {
 	expected := synth.OpenmptVersion()
-	data, err := json.Marshal(Hello())
+	data, err := json.Marshal(Hello(expected))
 	if err != nil {
 		t.Fatal(err)
 	}
