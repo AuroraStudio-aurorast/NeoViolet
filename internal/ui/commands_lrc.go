@@ -73,7 +73,7 @@ func runLrcOn(m *Model, _ invocation) (tea.Model, tea.Cmd) {
 		m.Error.Set("No audio loaded", m.Config.Error.Duration)
 		return m, nil
 	}
-	return m, m.localLyrics(m.lyricRequest(m.Audio.CurrentPath(), engine.LocalOnly, ""))
+	return m, m.startLyrics(m.Audio.CurrentPath(), engine.LocalOnly, "")
 }
 
 // runLrcOff implements ":lrc off".
@@ -99,7 +99,7 @@ func runLrcSwitch(m *Model, inv invocation) (tea.Model, tea.Cmd) {
 		return m, m.fetchLyricsManual()
 	}
 	m.invalidateLyricRequests()
-	return m, m.localLyrics(m.lyricRequest(m.Audio.CurrentPath(), engine.LocalOnly, format))
+	return m, m.startLyrics(m.Audio.CurrentPath(), engine.LocalOnly, format)
 }
 
 // runLrcRefresh implements ":lrc refresh": bypass the disk cache (including
@@ -110,7 +110,7 @@ func runLrcRefresh(m *Model, _ invocation) (tea.Model, tea.Cmd) {
 		m.Error.Set("No audio loaded", m.Config.Error.Duration)
 		return m, nil
 	}
-	return m, m.onlineLyrics(m.lyricRequest("", engine.Refresh, ""))
+	return m, m.startLyrics("", engine.Refresh, "")
 }
 
 // runLrcAgent implements ":lrc agent [name|all]": with no argument it reports

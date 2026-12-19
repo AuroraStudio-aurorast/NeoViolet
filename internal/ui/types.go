@@ -2,7 +2,6 @@
 package ui
 
 import (
-	"context"
 	"time"
 
 	"charm.land/bubbles/v2/help"
@@ -17,7 +16,7 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/fetch"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/engine"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/mediactl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback/queue"
@@ -74,15 +73,6 @@ type (
 	AccentApplyMsg struct {
 		Accent     *accent.Accent
 		Generation int // identifies the accepted track, not an in-flight load
-	}
-
-	// FetchLyricsResultMsg carries the outcome of an async online lyric fetch.
-	FetchLyricsResultMsg struct {
-		Generation int
-		Revision   uint64
-		Data       *lyrics.Data
-		Err        error
-		Sig        string // normalized track signature; stale results are dropped
 	}
 
 	// MediaCtlMsg carries an OS media-control command.
@@ -245,36 +235,34 @@ func (e *MessageState) Tick() {
 
 // Model represents the main application state
 type Model struct {
-	playlists              playlistState
-	session                queue.Queue
-	queueIntent            *queue.Intent
-	libraryTracks          []library.Track
-	librarySearch          []string // Lowercase metadata, rebuilt with each library snapshot.
-	scanner                collection.Scanner
-	scanDone, scanTotal    int
-	scanning               bool
-	scanIssues             []string
-	configSave             *configSaveJob
-	preferences            config.SaveCoordinator
-	settingsLyricsRevision uint64
-	cancelLyrics           context.CancelFunc
-	pages                  *pageState
-	Audio                  *AudioState
-	UI                     *State
-	Components             *ComponentState
-	Error                  *MessageState
-	Info                   *MessageState
-	Config                 *config.Config
-	Icons                  IconSet
-	Accent                 *accent.Accent
-	QuitConfirm            bool
-	ExitCode               int
-	Loading                bool
-	loadingTick            int
-	pendingPath            string
-	pendingSeek            time.Duration
-	CommandHistory         []string
-	historyIndex           int
+	playlists           playlistState
+	session             queue.Queue
+	queueIntent         *queue.Intent
+	libraryTracks       []library.Track
+	librarySearch       []string // Lowercase metadata, rebuilt with each library snapshot.
+	scanner             collection.Scanner
+	scanDone, scanTotal int
+	scanning            bool
+	scanIssues          []string
+	configSave          *configSaveJob
+	preferences         config.SaveCoordinator
+	pages               *pageState
+	Audio               *AudioState
+	UI                  *State
+	Components          *ComponentState
+	Error               *MessageState
+	Info                *MessageState
+	Config              *config.Config
+	Icons               IconSet
+	Accent              *accent.Accent
+	QuitConfirm         bool
+	ExitCode            int
+	Loading             bool
+	loadingTick         int
+	pendingPath         string
+	pendingSeek         time.Duration
+	CommandHistory      []string
+	historyIndex        int
 
 	// Completion state for the command line. completionIndex is -1 while
 	// nothing is selected: the candidate list is shown passively, so <enter>
@@ -329,10 +317,7 @@ type Model struct {
 	// to the GUI for the desktop lyrics overlay window.
 	DesktopLyricsEnabled bool
 
-	// fetchCache and fetchRateLimit back online lyric fetching. They are
-	// session-scoped and shared between auto-fetch and :lrc switch online.
-	fetchCache     *fetch.Cache
-	fetchRateLimit *fetch.RateLimit
+	lyricSession engine.Session
 
 	// LyricsFetching is true while an online fetch for the current track is
 	// in flight, so the footer can show a fetching indicator.

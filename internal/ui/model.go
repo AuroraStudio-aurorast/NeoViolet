@@ -18,6 +18,7 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/engine"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/fetch"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/mediactl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
@@ -173,17 +174,15 @@ func newModel(filePath string, cfg *config.Config, driver playback.Driver) *Mode
 	m.pages.initSettings(*cfg)
 
 	// Online lyric fetch state: session cache + persisted provider cooldown.
-	m.fetchCache = fetch.NewCache()
+	var cooldown *fetch.RateLimit
 	if dir, err := config.CacheDir(); err == nil {
 		if rl, rlErr := fetch.LoadRateLimit(dir); rlErr == nil {
-			m.fetchRateLimit = rl
+			cooldown = rl
 		} else {
 			logger.Warn("failed to load rate limit state", "err", rlErr)
 		}
 	}
-	if m.fetchRateLimit == nil {
-		m.fetchRateLimit = fetch.NewRateLimit()
-	}
+	m.lyricSession = engine.NewSession(fetch.Lyrics, cooldown)
 
 	m.guiHosted = os.Getenv("TERM_PROGRAM") == "neoviolet-gui"
 	m.configurePlayback()

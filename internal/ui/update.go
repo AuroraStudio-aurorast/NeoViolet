@@ -9,6 +9,7 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/anim"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/engine"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
@@ -33,8 +34,8 @@ func updateDispatcher(m *Model, msg tea.Msg) (tea.Model, tea.Cmd) {
 	case playbackSavedMsg:
 		m.finishPlaybackSave(msg)
 		return m, nil
-	case settingsLyricsMsg:
-		return m, m.applySettingsLyrics(msg)
+	case engine.Result:
+		return m, m.completeLyrics(msg)
 	case ipc.Event:
 		return handleIPCEvent(m, msg)
 	case TickMsg:
@@ -63,8 +64,6 @@ func updateDispatcher(m *Model, msg tea.Msg) (tea.Model, tea.Cmd) {
 		return handleMediaCtlReady(m, msg)
 	case LoadTrackMsg:
 		return handleLoadTrack(m, msg)
-	case FetchLyricsResultMsg:
-		return handleFetchLyricsResult(m, msg)
 	case anim.LoadedMsg:
 		return handleAnimLoaded(m, msg)
 	default:

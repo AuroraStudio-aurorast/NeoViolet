@@ -1,11 +1,9 @@
 package ui
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -20,10 +18,76 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/fetch"
 )
 
-func (m *Model) lyricRequest(path string, mode engine.Mode, preferred string) engine.Request {
-	return engine.Request{Path: path, Mode: mode, Preferred: preferred, Priority: slices.Clone(m.Config.Lyrics.FormatPriority),
-		Generation: m.activeGeneration, OnlineEnabled: m.Config.Lyrics.Fetch.Enabled, Synthetic: format.IsSyntheticFormat(filepath.Ext(path)),
-		Track: fetch.TrackMeta{Title: m.Audio.CurrentSong, Artist: m.Audio.Artist, Album: m.Audio.Album, Duration: m.Audio.Duration.Seconds()}}
+func (m *Model) lyricTrack() fetch.TrackMeta {
+	return fetch.TrackMeta{Title: m.Audio.CurrentSong, Artist: m.Audio.Artist, Album: m.Audio.Album, Duration: m.Audio.Duration.Seconds()}
+}
+
+func (m *Model) startLyrics(path string, mode engine.Mode, preferred string) tea.Cmd {
+	cfg := m.Config.Lyrics.Fetch
+	request := engine.Request{Path: path, Mode: mode, Preferred: preferred, Priority: m.Config.Lyrics.FormatPriority,
+		Generation: m.activeGeneration, OnlineEnabled: cfg.Enabled, Synthetic: format.IsSyntheticFormat(filepath.Ext(path)), Track: m.lyricTrack()}
+	opts := fetch.Opts{BaseURL: effectiveBaseURL(cfg.BaseURL), Timeout: time.Duration(cfg.Timeout) * time.Second, InsecureTLS: cfg.InsecureTLS, Basic: cfg.Security == "basic"}
+	return m.applyLyricStep(m.lyricSession.Start(request, opts))
+}
+
+func (m *Model) completeLyrics(result engine.Result) tea.Cmd {
+	if m.exiting {
+		return nil
+	}
+	step, ok := m.lyricSession.Complete(result, m.activeGeneration, m.lyricTrack(), m.Audio.HasPlayer() && m.Config.Lyrics.Enabled)
+	if !ok || (step.Request.Mode == engine.Automatic && !m.Config.Lyrics.Enabled) {
+		return nil
+	}
+	return m.applyLyricStep(step)
+}
+
+func (m *Model) applyLyricStep(step engine.Step) tea.Cmd {
+	m.LyricsFetching = step.Online && step.Run != nil
+	switch {
+	case step.Run != nil:
+		if step.Request.Mode == engine.Refresh {
+			m.Info.Set("Refreshing lyrics", m.Config.Error.Duration)
+		}
+		return func() tea.Msg { return step.Run() }
+	case step.Err != nil:
+		m.showLyricError(step)
+	case step.Data != nil:
+		m.mountLyrics(step.Data)
+	case step.Request.Mode == engine.LocalOnly:
+		message := "No lyrics found for current track"
+		if name := step.Request.Preferred; name != "" {
+			message = fmt.Sprintf("No lyrics found for format: %s (available: %s)", name, strings.Join(lyrics.AvailableParsers(), ", "))
+		}
+		m.Error.Set(message, m.Config.Error.Duration)
+	}
+	return nil
+}
+
+func (m *Model) showLyricError(step engine.Step) {
+	err := step.Err
+	switch {
+	case !step.Online:
+		m.Info.Visible = false
+		m.Error.Set(fmt.Sprintf("Lyrics: %v", err), m.Config.Error.Duration)
+	case step.Rejected:
+		if step.Request.Mode == engine.Automatic {
+			return
+		}
+		if errors.Is(err, fetch.ErrRateLimited) {
+			m.Error.Set(fmt.Sprintf("Rate limited, retry in %s", shortDur(step.RetryAfter)), m.Config.Error.Duration)
+		} else {
+			m.Error.Set(fmt.Sprintf("Cannot fetch online lyrics: %v", err), m.Config.Error.Duration)
+		}
+	case errors.Is(err, engine.ErrClearCache):
+		m.Info.Visible = false
+		m.Error.Set(err.Error(), m.Config.Error.Duration)
+	case errors.Is(err, fetch.ErrOffline):
+		logger.Debug("lyrics fetch offline, skipped")
+	case errors.Is(err, fetch.ErrRateLimited):
+		logger.Warn("lyrics fetch rate limited")
+	default:
+		logger.Debug("lyrics fetch failed", "err", err)
+	}
 }
 
 func (m *Model) mountLyrics(data *lyrics.Data) {
@@ -36,85 +100,12 @@ func (m *Model) mountLyrics(data *lyrics.Data) {
 }
 
 func (m *Model) loadTrackLyrics(path, preferred string) tea.Cmd {
-	return m.localLyrics(m.lyricRequest(path, engine.Automatic, preferred))
-}
-
-func (m *Model) maybeFetchLyrics(path string) tea.Cmd {
-	return m.onlineLyrics(m.lyricRequest(path, engine.Automatic, ""))
+	return m.startLyrics(path, engine.Automatic, preferred)
 }
 
 func (m *Model) fetchLyricsManual() tea.Cmd {
 	m.invalidateLyricRequests()
-	return m.onlineLyrics(m.lyricRequest("", engine.OnlineOnly, ""))
-}
-
-func (m *Model) onlineLyrics(r engine.Request) tea.Cmd {
-	cfg := m.Config.Lyrics.Fetch
-	base := effectiveBaseURL(cfg.BaseURL)
-	resolver := engine.Resolver{Provider: fetch.Lyrics, Options: fetch.Opts{
-		BaseURL: base, Timeout: time.Duration(cfg.Timeout) * time.Second, InsecureTLS: cfg.InsecureTLS, Basic: cfg.Security == "basic", Cache: m.fetchCache, RateLimit: m.fetchRateLimit,
-	}}
-	data, lookup, err := resolver.Online(r)
-	if err != nil && r.Mode != engine.Automatic {
-		if errors.Is(err, fetch.ErrRateLimited) {
-			m.Error.Set(fmt.Sprintf("Rate limited, retry in %s", shortDur(m.fetchRateLimit.Remaining(base))), m.Config.Error.Duration)
-		} else {
-			m.Error.Set(fmt.Sprintf("Cannot fetch online lyrics: %v", err), m.Config.Error.Duration)
-		}
-	}
-	if data != nil {
-		m.mountLyrics(data)
-	}
-	if lookup == nil {
-		return nil
-	}
-	if r.Mode == engine.Refresh {
-		m.Info.Set("Refreshing lyrics", m.Config.Error.Duration)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cache := m.fetchCache
-	m.cancelLyrics = func() { cancel(); cache.CancelPending(r.Signature(), r.Generation) }
-	revision := m.settingsLyricsRevision
-	m.LyricsFetching = true
-	return func() tea.Msg {
-		defer cancel()
-		result, err := lookup(ctx)
-		return FetchLyricsResultMsg{Data: result, Err: err, Sig: r.Signature(), Generation: r.Generation, Revision: revision}
-	}
-}
-
-// handleFetchLyricsResult mounts fetched lyrics, guarding against stale
-// results from a superseded track switch.
-func handleFetchLyricsResult(m *Model, msg FetchLyricsResultMsg) (tea.Model, tea.Cmd) {
-	if m.exiting || msg.Generation != m.activeGeneration || msg.Revision != m.settingsLyricsRevision || msg.Sig != m.currentSig() {
-		return m, nil
-	}
-	m.cancelLyrics = nil
-	if msg.Err != nil {
-		switch {
-		case errors.Is(msg.Err, engine.ErrClearCache):
-			m.Info.Visible = false
-			m.Error.Set(msg.Err.Error(), m.Config.Error.Duration)
-		case errors.Is(msg.Err, fetch.ErrOffline):
-			logger.Debug("lyrics fetch offline, skipped")
-		case errors.Is(msg.Err, fetch.ErrRateLimited):
-			logger.Warn("lyrics fetch rate limited")
-		default:
-			logger.Debug("lyrics fetch failed", "err", msg.Err)
-		}
-		m.LyricsFetching = false
-		return m, nil
-	}
-	m.LyricsFetching = false
-	if msg.Data != nil {
-		m.mountLyrics(msg.Data)
-	}
-	return m, nil
-}
-
-// currentSig returns the normalized signature of the current track.
-func (m *Model) currentSig() string {
-	return fetch.Sign(m.Audio.CurrentSong, m.Audio.Artist, m.Audio.Album, m.Audio.Duration.Seconds())
+	return m.startLyrics("", engine.OnlineOnly, "")
 }
 
 // effectiveBaseURL returns the configured provider URL or the default.
