@@ -58,7 +58,7 @@ func panelPlaceholderText(m *Model) (string, bool) {
 		return "Fetching lyrics", true
 	case m.Audio.Lyrics == nil:
 		return "No lyrics for this track", true
-	case len(m.Audio.Lyrics.VisibleLines()) == 0:
+	case len(m.Audio.lyricTimeline().VisibleLines()) == 0:
 		return "No lyrics for this track", true
 	default:
 		return "", false

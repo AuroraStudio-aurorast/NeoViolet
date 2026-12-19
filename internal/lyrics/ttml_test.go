@@ -239,7 +239,7 @@ func TestTTML_FindSidecar(t *testing.T) {
 		}
 	}
 
-	parser := &ttmlParser{}
+	parser, _ := Format("ttml")
 	if got := parser.FindSidecar(audio); got != ttmlPath {
 		t.Errorf("FindSidecar = %q, want %q when both extensions exist", got, ttmlPath)
 	}

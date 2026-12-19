@@ -15,14 +15,10 @@ import (
 )
 
 func init() {
-	RegisterParser("embedded", &embeddedParser{})
+	RegisterParser(FormatDescriptor{Name: "embedded", DisplayName: "Lyrics Embedded in Audio Tags", Source: Embedded, LyricParser: &embeddedParser{}})
 }
 
 type embeddedParser struct{}
-
-func (p *embeddedParser) FindSidecar(audioPath string) string {
-	return audioPath
-}
 
 func (p *embeddedParser) Parse(r io.Reader, sourcePath string) (*Data, error) {
 	rs, ok := r.(io.ReadSeeker)
@@ -37,12 +33,7 @@ func (p *embeddedParser) Parse(r io.Reader, sourcePath string) (*Data, error) {
 
 	// USLT (MP3) / LYRICS (Vorbis)
 	if lyricsText := m.Lyrics(); lyricsText != "" {
-		var lrc lrcParser
-		data, err := lrc.Parse(strings.NewReader(lyricsText), sourcePath)
-		if err == nil && data != nil {
-			return data, nil
-		}
-		if data := parsePlainText(lyricsText, sourcePath); data != nil {
+		if data := parseAndReturn(lyricsText, sourcePath); data != nil {
 			return data, nil
 		}
 	}
@@ -90,7 +81,8 @@ func (p *embeddedParser) Parse(r io.Reader, sourcePath string) (*Data, error) {
 func parseAndReturn(lyricsText, sourcePath string) *Data {
 	var lrc lrcParser
 	data, err := lrc.Parse(strings.NewReader(lyricsText), sourcePath)
-	if err == nil && data != nil {
+	if err == nil && data != nil && len(data.Lines) > 0 {
+		data.Origin = Origin{Source: Embedded, Format: "lrc"}
 		return data
 	}
 	return parsePlainText(lyricsText, sourcePath)
@@ -143,7 +135,7 @@ func parsePlainText(text string, sourcePath string) *Data {
 		return nil
 	}
 	return &Data{
-		Path:  sourcePath,
+		Path: sourcePath, Untimed: true, Origin: Origin{Source: Embedded, Format: "plain"},
 		Lines: lines,
 	}
 }
@@ -219,7 +211,7 @@ func parseSYLT(data []byte) *Data {
 	if len(lines) == 0 {
 		return nil
 	}
-	return &Data{Lines: lines}
+	return &Data{Lines: lines, Origin: Origin{Source: Embedded, Format: "sylt"}}
 }
 
 // skipNullTerminated skips past a null-terminated string at pos.

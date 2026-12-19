@@ -11,13 +11,10 @@ func TestParserDisplayNameCoversEveryParser(t *testing.T) {
 			t.Errorf("parser %q has no display name", name)
 		}
 	}
-	if len(formatNames) != len(AvailableParsers()) {
-		t.Errorf("formatNames has %d entries but %d parsers are registered",
-			len(formatNames), len(AvailableParsers()))
-	}
-	for name := range formatNames {
-		if _, ok := parserMap[name]; !ok {
-			t.Errorf("formatNames contains %q, which is not a registered parser", name)
+	for _, name := range AvailableParsers() {
+		f, ok := Format(name)
+		if !ok || f.Name != name || f.LyricParser == nil || (f.Source != Embedded && (f.Source != Sidecar || len(f.Extensions) == 0)) {
+			t.Errorf("invalid descriptor %q", name)
 		}
 	}
 }

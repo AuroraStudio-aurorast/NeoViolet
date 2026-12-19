@@ -28,7 +28,6 @@ var ErrNoLyrics = errors.New("lyrics file contains no lyric lines")
 
 // LyricParser parses lyric content from a sidecar file or reader.
 type LyricParser interface {
-	FindSidecar(audioPath string) string
 	Parse(r io.Reader, sourcePath string) (*Data, error)
 }
 

@@ -133,8 +133,7 @@ func TestTTML_ActiveLinesFilter(t *testing.T) {
 		t.Fatalf("Parse() error: %v", err)
 	}
 
-	d.AgentFilter = "v1"
-	active := d.ActiveLines(14 * time.Second)
+	active := NewTimeline(d, "v1").At(14 * time.Second).Active
 	if len(active) != 1 {
 		t.Fatalf("filtered ActiveLines returned %d lines, want 1", len(active))
 	}
@@ -142,8 +141,7 @@ func TestTTML_ActiveLinesFilter(t *testing.T) {
 		t.Errorf("filtered active line agent = %q, want v1", active[0].Agent)
 	}
 
-	d.AgentFilter = "v2"
-	active = d.ActiveLines(14 * time.Second)
+	active = NewTimeline(d, "v2").At(14 * time.Second).Active
 	if len(active) != 1 {
 		t.Fatalf("filtered v2 ActiveLines returned %d lines, want 1", len(active))
 	}
@@ -151,8 +149,7 @@ func TestTTML_ActiveLinesFilter(t *testing.T) {
 		t.Errorf("filtered v2 active line agent = %q, want v2", active[0].Agent)
 	}
 
-	d.AgentFilter = ""
-	active = d.ActiveLines(14 * time.Second)
+	active = NewTimeline(d, "").At(14 * time.Second).Active
 	if len(active) != 2 {
 		t.Fatalf("unfiltered ActiveLines returned %d lines, want 2", len(active))
 	}
@@ -164,8 +161,7 @@ func TestTTML_ActiveLinesFilterNoMatch(t *testing.T) {
 		t.Fatalf("Parse() error: %v", err)
 	}
 
-	d.AgentFilter = "nonexistent"
-	active := d.ActiveLines(1500 * time.Millisecond)
+	active := NewTimeline(d, "nonexistent").At(1500 * time.Millisecond).Active
 	if len(active) != 0 {
 		t.Errorf("filtered with nonexistent agent returned %d lines, want 0", len(active))
 	}

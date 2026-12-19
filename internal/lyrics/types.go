@@ -30,6 +30,7 @@ type LyricLine struct {
 	// which keeps every parser and renderer that ignores sub-lines untouched.
 	// Invariant: Parts != nil implies len(Parts) >= 2.
 	Parts []string
+	Roles []Role
 }
 
 // PartCount returns how many display rows this line has; always at least 1.
@@ -72,6 +73,8 @@ func (l LyricLine) Part(i int) string {
 
 // Data is the parsed lyric result returned by parsers.
 type Data struct {
+	Origin  Origin
+	Untimed bool
 	Title   string
 	Artist  string
 	Album   string
@@ -97,84 +100,11 @@ type Data struct {
 	// Properties stores extended metadata (e.g. "ncmMusicId", "musicName").
 	// Populated by TTML parser from <amll:meta> elements.
 	Properties map[string]string
-
-	// AgentFilter restricts ActiveLines() to a single agent.
-	// "" means show all (default).
-	AgentFilter string
 }
 
-// activeLimits[i] is the Time of the first line after i with a greater Time,
-// or -1 when there is none. One backward pass keeps the per-line rule of
-// ActiveLines O(n) instead of a scan per unbounded line.
-//
-// The bound is "the next line with a greater Time" rather than "the next line"
-// on purpose: lines sharing a Time (a SMI SYNC with several <P Class=...>
-// children) must not cut each other off.
-func activeLimits(lines []LyricLine) []time.Duration {
-	limits := make([]time.Duration, len(lines))
-	next := time.Duration(-1)
-	for i := len(lines) - 1; i >= 0; i-- {
-		limits[i] = next
-		if i > 0 && lines[i].Time > lines[i-1].Time {
-			next = lines[i].Time
-		}
-	}
-	return limits
-}
-
-// ActiveLines returns all lines that are active at the given elapsed time.
-//
-// A line is bounded when End > Time: it is active for Time <= t < End.
-// A line is unbounded when End == 0 or End <= Time: it is active from Time
-// until the Time of the next line with a greater Time (the last line never
-// expires). A zero-length or reversed interval is treated as unbounded because
-// its Time <= t < End window is empty - the line would be unreachable - and
-// because the End > 0 => End > Time invariant keeps producers from emitting
-// that shape in the first place (ttmlLine normalises it).
-//
-// This is evaluated per line. Treating "the file contains at least one bounded
-// line" as a global switch — the previous shape — made every unbounded line
-// unreachable in a mixed file, which is exactly what a SMI file looks like
-// (every SYNC bounded except the last one).
-//
-// When AgentFilter is set, only lines matching that agent are returned.
+// ActiveLines is for one-off lookups. Playback retains a Timeline.
 func (d *Data) ActiveLines(elapsed time.Duration) []LyricLine {
-	if len(d.Lines) == 0 {
-		return nil
-	}
-
-	limit := activeLimits(d.Lines)
-
-	// Phase 1: collect active lines, each against its own window.
-	var active []LyricLine
-	for i, line := range d.Lines {
-		if line.End > line.Time { // bounded: End must be strictly greater than Time
-			if line.Time <= elapsed && elapsed < line.End {
-				active = append(active, line)
-			}
-			continue
-		}
-		if line.Time > elapsed {
-			continue
-		}
-		if limit[i] >= 0 && elapsed >= limit[i] {
-			continue
-		}
-		active = append(active, line)
-	}
-
-	// Phase 3: apply agent filter
-	if d.AgentFilter != "" && len(active) > 0 {
-		var filtered []LyricLine
-		for _, line := range active {
-			if line.Agent == d.AgentFilter {
-				filtered = append(filtered, line)
-			}
-		}
-		return filtered
-	}
-
-	return active
+	return NewTimeline(d, "").At(elapsed).Active
 }
 
 // LineDisplayText returns the display text for a lyric line,
@@ -201,28 +131,5 @@ type VisibleLine struct {
 	Line  LyricLine
 }
 
-// VisibleLines returns the displayable lines in time order: AgentFilter applied
-// and lines whose display text is blank dropped (LRC files commonly use empty
-// lines as separators). The panel builds its context window from this; the
-// one_line renderer keeps using ActiveLines/CurrentLine and is unaffected.
-func (d *Data) VisibleLines() []VisibleLine {
-	if d == nil || len(d.Lines) == 0 {
-		return nil
-	}
-
-	out := make([]VisibleLine, 0, len(d.Lines))
-	for i := range d.Lines {
-		line := d.Lines[i]
-		if d.AgentFilter != "" && line.Agent != d.AgentFilter {
-			continue
-		}
-		if strings.TrimSpace(d.LineDisplayText(line)) == "" {
-			continue
-		}
-		out = append(out, VisibleLine{Index: i, Line: line})
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
-}
+// VisibleLines returns the unfiltered display sequence.
+func (d *Data) VisibleLines() []VisibleLine { return NewTimeline(d, "").VisibleLines() }

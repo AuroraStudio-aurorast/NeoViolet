@@ -291,6 +291,7 @@ func (m *Model) cleanup() {
 	m.flushPlaybackSave()
 	m.flushDeferredPlaybackPreferences()
 	m.exiting = true
+	m.cancelLyricRequest()
 	m.cancelRewind()
 	m.pendingLoad.cancel()
 	m.pendingLoad = nil

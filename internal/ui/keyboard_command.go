@@ -10,7 +10,6 @@ import (
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/fetch"
 )
 
 func handleCommandModeKeyPress(m *Model, msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -162,29 +161,6 @@ func parseClockTime(s string) (time.Duration, error) {
 		return 0, fmt.Errorf("invalid time format, use <mm>:<ss> or <hh>:<mm>:<ss>")
 	}
 	return time.Duration(totalSeconds) * time.Second, nil
-}
-
-// fetchLyricsManual implements :lrc switch online. Unlike auto-fetch it
-// bypasses the negative cache but never the provider cooldown.
-func (m *Model) fetchLyricsManual() tea.Cmd {
-	m.invalidateLyricRequests()
-	baseURL := effectiveBaseURL(m.Config.Lyrics.Fetch.BaseURL)
-	if m.fetchRateLimit.Blocked(baseURL) {
-		m.Error.Set(fmt.Sprintf("Rate limited, retry in %s", shortDur(m.fetchRateLimit.Remaining(baseURL))), m.Config.Error.Duration)
-		return nil
-	}
-	title, artist := m.Audio.CurrentSong, m.Audio.Artist
-	if title == "" || artist == "" || artist == "Unknown Artist" {
-		m.Error.Set("Cannot fetch online lyrics: missing track metadata", m.Config.Error.Duration)
-		return nil
-	}
-	sig := m.currentSig()
-	m.fetchCache.Clear(sig) // bypass negative cache on explicit request
-	m.fetchCache.Store(sig, fetch.CachePending, nil)
-	m.LyricsFetching = true
-
-	meta := fetch.TrackMeta{Title: title, Artist: artist, Album: m.Audio.Album, Duration: m.Audio.Duration.Seconds()}
-	return m.buildFetchCmd(meta, sig, baseURL)
 }
 
 // shortDur renders a duration as "3m 12s" or "45s".

@@ -114,6 +114,9 @@ func (r *RateLimit) Clear(baseURL string) error {
 }
 
 func (r *RateLimit) writeLocked() error {
+	if r.file == "" {
+		return nil
+	}
 	f := rateLimitFile{Version: rateLimitFileVersion, Providers: make(map[string]string)}
 	for b, t := range r.until {
 		f.Providers[b] = t.UTC().Format(time.RFC3339)

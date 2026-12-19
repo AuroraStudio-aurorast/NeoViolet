@@ -176,6 +176,7 @@ func lyricsFromData(id int64, synced, title, artist, album string) (*lyrics.Data
 		return nil, fmt.Errorf("parse fetched lyrics: %w", err)
 	}
 	parsed.Format = "lrclib"
+	parsed.Origin = lyrics.Origin{Source: lyrics.Online, Format: "lrc", Provider: "lrclib"}
 	parsed.Path = fmt.Sprintf("lrclib://%d", id)
 	if parsed.Title == "" {
 		parsed.Title = title

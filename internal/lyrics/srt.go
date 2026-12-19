@@ -12,14 +12,10 @@ import (
 var srtTimeRe = regexp.MustCompile(`(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{3})`)
 
 func init() {
-	RegisterParser("srt", &srtParser{})
+	RegisterParser(FormatDescriptor{Name: "srt", DisplayName: "SubRip Text", Source: Sidecar, Extensions: []string{".srt"}, LyricParser: &srtParser{}})
 }
 
 type srtParser struct{}
-
-func (p *srtParser) FindSidecar(audioPath string) string {
-	return findSidecarWithExt(audioPath, ".srt")
-}
 
 func (p *srtParser) Parse(r io.Reader, sourcePath string) (*Data, error) {
 	data, err := readAllWithLimit(r)

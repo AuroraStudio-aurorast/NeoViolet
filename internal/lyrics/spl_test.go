@@ -42,7 +42,7 @@ func TestSPL_FindSidecarOnlyReadsSpl(t *testing.T) {
 		}
 	}
 
-	var p splParser
+	p, _ := Format("spl")
 	if got := p.FindSidecar(audio); got != "" {
 		t.Errorf("FindSidecar with only an .lrc beside it = %q, want \"\"", got)
 	}

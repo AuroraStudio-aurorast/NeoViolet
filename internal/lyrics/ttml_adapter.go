@@ -12,9 +12,8 @@ import (
 //
 // Data.Format is deliberately absent: registry.go is its only writer.
 //
-// TranslationsInParts is always true: ttmlSegments orders a line's segments
-// [original, background vocal, translation], so every part after the first is a
-// translation rather than a line break inside one sentence.
+// TranslationsInParts keeps legacy display behavior. Explicit segment roles
+// distinguish background vocals from translated lines.
 func ttmlToData(doc *amllttml.Document, sourcePath string) *Data {
 	data := &Data{
 		Path:                sourcePath,
@@ -48,7 +47,7 @@ func ttmlToData(doc *amllttml.Document, sourcePath string) *Data {
 // display at all, which would render as a blank row; XML formatting turns real
 // files full of those.
 func ttmlLine(l *amllttml.Line, doc *amllttml.Document) (LyricLine, bool) {
-	segments := ttmlSegments(l, doc)
+	segments, roles := ttmlSegments(l, doc)
 	if len(segments) == 0 {
 		return LyricLine{}, false
 	}
@@ -83,7 +82,7 @@ func ttmlLine(l *amllttml.Line, doc *amllttml.Document) (LyricLine, bool) {
 		Text:  text,
 		Words: ttmlWords(l),
 		Agent: l.AgentID,
-		Parts: parts,
+		Parts: parts, Roles: roles,
 	}, true
 }
 
@@ -94,17 +93,19 @@ func ttmlLine(l *amllttml.Line, doc *amllttml.Document) (LyricLine, bool) {
 // The result is deliberately unfolded: partsOrNil collapses a single segment back
 // to nil to preserve "Parts != nil implies len >= 2", so the caller still has to
 // tell "nothing to show" apart from "one segment to show".
-func ttmlSegments(l *amllttml.Line, doc *amllttml.Document) []string {
-	candidates := []string{l.Text}
+func ttmlSegments(l *amllttml.Line, doc *amllttml.Document) ([]string, []Role) {
+	candidates := []Part{{Text: l.Text, Role: Original}}
 	if l.Background != nil {
-		candidates = append(candidates, l.Background.Text)
+		candidates = append(candidates, Part{Text: l.Background.Text, Role: Background})
 	}
 	if tr := ttmlTranslationText(l, doc); tr != "" {
-		candidates = append(candidates, tr)
+		candidates = append(candidates, Part{Text: tr, Role: Translation})
 	}
 
 	var parts []string
-	for _, c := range candidates {
+	var roles []Role
+	for _, candidate := range candidates {
+		c := candidate.Text
 		if strings.TrimSpace(c) == "" {
 			continue
 		}
@@ -117,9 +118,10 @@ func ttmlSegments(l *amllttml.Line, doc *amllttml.Document) []string {
 		}
 		if !seen {
 			parts = append(parts, c)
+			roles = append(roles, candidate.Role)
 		}
 	}
-	return parts
+	return parts, roles
 }
 
 // ttmlTranslationText returns the translation segment of a line, or "".

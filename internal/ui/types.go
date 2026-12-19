@@ -92,10 +92,11 @@ type (
 
 	// FetchLyricsResultMsg carries the outcome of an async online lyric fetch.
 	FetchLyricsResultMsg struct {
-		Revision uint64
-		Data     *lyrics.Data
-		Err      error
-		Sig      string // normalized track signature; stale results are dropped
+		Generation int
+		Revision   uint64
+		Data       *lyrics.Data
+		Err        error
+		Sig        string // normalized track signature; stale results are dropped
 	}
 
 	// MediaCtlMsg carries an OS media-control command.
@@ -160,6 +161,8 @@ func (k KeyMap) FullHelp() [][]key.Binding {
 // AudioState holds the audio playback state and lyric display state.
 type AudioState struct {
 	playback.Session
+	AgentFilter       string
+	timeline          *lyrics.Timeline
 	CurrentSong       string
 	Artist            string
 	Album             string
@@ -272,6 +275,7 @@ type Model struct {
 	volumeRevision         uint64
 	modeRevision           uint64
 	settingsLyricsRevision uint64
+	cancelLyrics           context.CancelFunc
 	playbackSavePending    bool
 	playbackSaveDue        time.Time
 	playbackSave           *playbackSaveJob

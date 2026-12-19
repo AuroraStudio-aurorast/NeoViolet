@@ -97,7 +97,10 @@ func TestRenderLyricsPanel_BoxGeometry(t *testing.T) {
 func TestPanelWindow_WrappedContextLineKeepsRowOrder(t *testing.T) {
 	m := panelSongs(t, 0, 40, 20)
 	// Make the line directly above the current one wrap to two rows.
-	m.Audio.Lyrics.Lines[19].Text = strings.Repeat("字", 30) // 60 cells > 2*29
+	updated := *m.Audio.Lyrics
+	updated.Lines = append([]lyrics.LyricLine(nil), updated.Lines...)
+	m.Audio.Lyrics = &updated
+	updated.Lines[19].Text = strings.Repeat("字", 30) // 60 cells > 2*29
 	m.Audio.Elapsed = m.Audio.Lyrics.Lines[20].Time
 	m.Audio.UpdateLyricIndex()
 

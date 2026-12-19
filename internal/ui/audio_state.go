@@ -2,7 +2,6 @@ package ui
 
 import (
 	"fmt"
-	"sort"
 	"time"
 
 	"charm.land/lipgloss/v2"
@@ -26,6 +25,8 @@ func (a *AudioState) resetTrackDisplay() {
 	a.Artist = ""
 	a.Album = ""
 	a.Lyrics = nil
+	a.AgentFilter = ""
+	a.timeline = nil
 	a.LyricIndex = -1
 	a.LyricScrollOffset = 0
 	a.LyricScrollTick = 0
@@ -58,7 +59,8 @@ func (a *AudioState) UpdateLyricIndex() {
 		return
 	}
 
-	active := a.Lyrics.ActiveLines(a.Elapsed)
+	pos := a.lyricTimeline().At(a.Elapsed)
+	active := pos.Active
 	a.ActiveLyricLines = active
 
 	// Compute signature for change detection
@@ -72,50 +74,25 @@ func (a *AudioState) UpdateLyricIndex() {
 		a.LyricScrollTick = 0
 	}
 
-	// If exactly one active line, find its index for marquee-scroll support.
-	// Multiple active lines (overlapping) disable marquee scroll.
-	if len(active) == 1 {
-		for i, line := range a.Lyrics.Lines {
-			if line.Time == active[0].Time && line.Text == active[0].Text {
-				if i != a.LastLyricIndex {
-					a.LastLyricIndex = i
-					a.LyricScrollOffset = 0
-					a.LyricScrollTick = 0
-				}
-				a.LyricIndex = i
-				return
-			}
-		}
+	if pos.Index >= 0 && pos.Index != a.LastLyricIndex {
+		a.LastLyricIndex = pos.Index
+		a.LyricScrollOffset = 0
+		a.LyricScrollTick = 0
 	}
-	a.LyricIndex = -1
+	a.LyricIndex = pos.Index
+	a.LyricNextIndex = pos.Next
+	a.LyricGapDuration = pos.Gap
+}
 
-	// Gap detection: no active lines -> find the next upcoming lyric line
-	if len(active) == 0 && len(a.Lyrics.Lines) > 0 {
-		filterAgent := a.Lyrics.AgentFilter
-		nextIdx := sort.Search(len(a.Lyrics.Lines), func(i int) bool {
-			return a.Lyrics.Lines[i].Time > a.Elapsed
-		})
-		// Advance past the gap to the first line matching the agent filter
-		for filterAgent != "" && nextIdx < len(a.Lyrics.Lines) && a.Lyrics.Lines[nextIdx].Agent != filterAgent {
-			nextIdx++
-		}
-		a.LyricNextIndex = nextIdx
+// HasPlayer reports whether the current track has an active transport.
+func (a *AudioState) HasPlayer() bool { return a.Player != nil }
 
-		// Total gap duration: from previous line's end (or Time if End==0) to
-		// next line's Time. For song start (nextIdx==0), gap starts at 0.
-		// Used by the view to decide dots (>5s) vs placeholder (<=5s).
-		if nextIdx < len(a.Lyrics.Lines) {
-			gapStart := time.Duration(0)
-			if nextIdx > 0 {
-				prev := a.Lyrics.Lines[nextIdx-1]
-				gapStart = prev.End
-				if gapStart <= 0 {
-					gapStart = prev.Time
-				}
-			}
-			a.LyricGapDuration = a.Lyrics.Lines[nextIdx].Time - gapStart
-		}
+// CurrentPath is safe to use for presentation and local sidecar discovery.
+func (a *AudioState) CurrentPath() string {
+	if a.Player == nil {
+		return ""
 	}
+	return a.Player.Path()
 }
 
 // AdvanceLyricScroll advances the marquee scroll offset for long lyric lines.

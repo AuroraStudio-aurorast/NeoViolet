@@ -1,107 +1,116 @@
 package lyrics
 
 import (
+	"context"
 	"os"
+	"slices"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 )
 
+// FormatDescriptor keeps parsing independent of the source lookup policy.
+// Extensions are tried in order. Embedded lyrics use the audio file itself.
+type FormatDescriptor struct {
+	Name, DisplayName string
+	Source            Source
+	Extensions        []string
+	LyricParser
+}
+
+// FindSidecar locates the input file for a local parser.
+func (f FormatDescriptor) FindSidecar(audioPath string) string {
+	if f.Source == Embedded {
+		return audioPath
+	}
+	return findSidecarWithExt(audioPath, f.Extensions...)
+}
+
 var (
 	parserNames []string
-	parserMap   = map[string]LyricParser{}
+	parserMap   = map[string]FormatDescriptor{}
 )
 
-// RegisterParser registers a lyric parser under a format name.
-func RegisterParser(name string, p LyricParser) {
-	if _, exists := parserMap[name]; exists {
-		logger.Warn("parser already registered", "name", name)
+// RegisterParser runs during package initialization.
+func RegisterParser(f FormatDescriptor) {
+	if _, exists := parserMap[f.Name]; exists {
+		logger.Warn("parser already registered", "name", f.Name)
 		return
 	}
-	parserMap[name] = p
-	parserNames = append(parserNames, name)
+	f.Extensions = slices.Clone(f.Extensions)
+	parserMap[f.Name] = f
+	parserNames = append(parserNames, f.Name)
 }
 
-// AvailableParsers returns the names of all registered lyric parsers.
-func AvailableParsers() []string {
-	result := make([]string, len(parserNames))
-	copy(result, parserNames)
-	return result
+// AvailableParsers returns the selectors in registration order.
+func AvailableParsers() []string { return slices.Clone(parserNames) }
+
+// Format returns a descriptor detached from the registry's extension slice.
+func Format(name string) (FormatDescriptor, bool) {
+	f, ok := parserMap[name]
+	f.Extensions = slices.Clone(f.Extensions)
+	return f, ok
 }
 
-// FindAndParse locates and parses lyric sidecar files for an audio path.
+// ParserDisplayName falls back to the selector for unknown formats.
+func ParserDisplayName(name string) string {
+	if f, ok := parserMap[name]; ok {
+		return f.DisplayName
+	}
+	return name
+}
+
+// FindAndParse uses the configured local format priority.
 func FindAndParse(audioPath string, priority []string) (*Data, error) {
-	return findAndParseWithPreferred(audioPath, priority, "")
+	return FindAndParsePreferred(audioPath, priority, "")
 }
 
-// FindAndParsePreferred is like FindAndParse but tries a single preferred format
-// first (before falling back to the full priority list). If preferred is empty
-// or the preferred parser is not found, it behaves identically to FindAndParse.
+// FindAndParsePreferred tries each enabled parser once, promoting preferred
+// even if the previous track used a format outside the default list.
 func FindAndParsePreferred(audioPath string, priority []string, preferred string) (*Data, error) {
-	return findAndParseWithPreferred(audioPath, priority, preferred)
+	return ResolveLocal(context.Background(), audioPath, priority, preferred)
 }
 
-func findAndParseWithPreferred(audioPath string, priority []string, preferred string) (*Data, error) {
-	order := priority
-	if len(order) == 0 {
-		order = parserNames
+// ResolveLocal checks cancellation between parser attempts.
+func ResolveLocal(ctx context.Context, audioPath string, priority []string, preferred string) (*Data, error) {
+	if len(priority) == 0 {
+		priority = parserNames
 	}
-
-	// If a preferred format is given, try it first
-	if preferred != "" {
-		if p, ok := parserMap[preferred]; ok {
-			sidecar := p.FindSidecar(audioPath)
-			if sidecar != "" {
-				// #nosec G304 -- sidecar path is the user's own lyric file next to
-				// their audio; opening it is the core feature.
-				f, err := os.Open(sidecar)
-				if err == nil {
-					data, err := p.Parse(f, sidecar)
-					_ = f.Close()
-					if err == nil && data != nil {
-						data.Format = preferred
-						return data, nil
-					}
-					if err != nil {
-						logger.Warn("lyric parse failed (preferred)", "format", preferred, "path", sidecar, "error", err)
-					}
-				} else {
-					logger.Warn("open lyric file failed (preferred)", "format", preferred, "path", sidecar, "error", err)
-				}
-			}
+	seen := make(map[string]bool)
+	for _, name := range append([]string{preferred}, priority...) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
-	}
-
-	for _, name := range order {
-		// Skip the preferred format in the main loop (already tried above)
-		if name == preferred {
+		f, ok := parserMap[name]
+		if !ok || seen[name] {
 			continue
 		}
-		p, ok := parserMap[name]
-		if !ok {
+		seen[name] = true
+		path := f.FindSidecar(audioPath)
+		if path == "" {
 			continue
 		}
-		sidecar := p.FindSidecar(audioPath)
-		if sidecar == "" {
-			continue
-		}
-		// #nosec G304 -- see preferred-format path above.
-		f, err := os.Open(sidecar)
+		// #nosec G304 -- the user selected this audio file or its adjacent lyrics.
+		file, err := os.Open(path)
 		if err != nil {
-			logger.Warn("open lyric file failed", "format", name, "path", sidecar, "error", err)
+			logger.Warn("open lyric file failed", "format", name, "path", path, "error", err)
 			continue
 		}
-		data, err := p.Parse(f, sidecar)
-		_ = f.Close()
+		data, err := f.Parse(file, path)
+		_ = file.Close()
 		if err != nil {
-			logger.Warn("lyric parse failed", "format", name, "path", sidecar, "error", err)
+			logger.Warn("lyric parse failed", "format", name, "path", path, "error", err)
 			continue
 		}
-		if data == nil {
+		if data == nil || len(data.Lines) == 0 {
 			continue
 		}
 		data.Format = name
+		data.Origin.Source = f.Source
+		if data.Origin.Format == "" {
+			data.Origin.Format = name
+		}
+		data.Path = path
 		return data, nil
 	}
-
 	return nil, nil
 }

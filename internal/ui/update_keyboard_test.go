@@ -254,7 +254,11 @@ func TestExecuteCommand_lrc_on_no_lyrics(t *testing.T) {
 	m := setupModel()
 	m.Audio.Player = &mockPlayer{path: "/nonexistent/song.mp3"}
 	setCommand(m, "lrc on")
-	executeCommand(m)
+	_, cmd := executeCommand(m)
+	if cmd == nil {
+		t.Fatal("missing lyric command")
+	}
+	_, _ = m.Update(cmd())
 
 	if !m.Error.Visible {
 		t.Error("expected error when no lyrics file exists")
@@ -310,7 +314,11 @@ func TestExecuteCommand_lrc_switch_no_file(t *testing.T) {
 	m := setupModel()
 	m.Audio.Player = &mockPlayer{path: "/nonexistent/song.mp3"}
 	setCommand(m, "lrc switch lrc")
-	executeCommand(m)
+	_, cmd := executeCommand(m)
+	if cmd == nil {
+		t.Fatal("missing lyric command")
+	}
+	_, _ = m.Update(cmd())
 
 	if !m.Error.Visible {
 		t.Error("expected error when no lrc file exists for switch")

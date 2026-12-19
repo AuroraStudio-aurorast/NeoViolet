@@ -11,7 +11,6 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
 )
 
 func (m *Model) finishAudioLoad() {
@@ -56,6 +55,7 @@ func handleAudioLoaded(m *Model, msg AudioLoadedMsg) (tea.Model, tea.Cmd) {
 
 	m.cancelRewind()
 	m.finishAudioLoad()
+	m.cancelLyricRequest()
 	m.Audio.resetTrackDisplay()
 	m.Audio.LastSentLyricSig = ""
 	m.Accent = nil
@@ -94,22 +94,8 @@ func handleAudioLoaded(m *Model, msg AudioLoadedMsg) (tea.Model, tea.Cmd) {
 	}
 
 	if m.Config.Lyrics.Enabled {
-		preferred := m.preferredLyricFormat
+		m.fetchCmd = m.loadTrackLyrics(msg.Path, m.preferredLyricFormat)
 		m.preferredLyricFormat = ""
-		var data *lyrics.Data
-		var err error
-		if !audiourl.IsHTTP(msg.Path) {
-			data, err = lyrics.FindAndParsePreferred(msg.Path, m.Config.Lyrics.FormatPriority, preferred)
-		}
-		if err != nil {
-			m.Error.Set(fmt.Sprintf("Failed to parse lyrics: %v", err), 180)
-		} else if data != nil {
-			m.Audio.Lyrics = data
-			m.Audio.LyricIndex = -1
-			m.Audio.ShowLyrics = true
-		} else if cmd := m.maybeFetchLyrics(msg.Path); cmd != nil {
-			m.fetchCmd = cmd
-		}
 	}
 
 	m.finishIPCOpen("succeeded", "")
@@ -147,6 +133,7 @@ func handleLoadTrack(m *Model, msg LoadTrackMsg) (tea.Model, tea.Cmd) {
 		m.followTrackAnimation = m.followTrackAnimation || m.animVisible() || m.animAuto() || m.Anim.Loading
 		m.heldTrackAnimation = m.heldTrackAnimation || m.Anim.Held()
 		m.Audio.Close()
+		m.cancelLyricRequest()
 		m.Audio.resetTrackDisplay()
 		m.Accent = nil
 		m.LyricsFetching = false

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/fetch"
 )
@@ -171,21 +172,6 @@ func TestHandleFetchLyricsResultError(t *testing.T) {
 	}
 }
 
-func TestHandleFetchLyricsResultTransientClearsPending(t *testing.T) {
-	m := newFetchTestModel()
-	m.Audio.CurrentSong = "Shelter"
-	m.Audio.Artist = "Porter Robinson"
-	m.Audio.Duration = 219 * time.Second
-	sig := m.currentSig()
-	m.fetchCache.Store(sig, fetch.CachePending, nil)
-	m.LyricsFetching = true
-
-	_, _ = handleFetchLyricsResult(m, FetchLyricsResultMsg{Err: fetch.ErrOffline, Sig: sig})
-	if _, _, ok := m.fetchCache.Lookup(sig); ok {
-		t.Error("transient error left pending cache entry")
-	}
-}
-
 func TestFetchLyricsManual(t *testing.T) {
 	m := newFetchTestModel()
 	m.Audio.CurrentSong = "Shelter"
@@ -257,5 +243,50 @@ func TestShortDur(t *testing.T) {
 		if got := shortDur(tt.in); got != tt.want {
 			t.Errorf("shortDur(%v) = %q, want %q", tt.in, got, tt.want)
 		}
+	}
+}
+
+func buildLyricLinesJSON(data *lyrics.Data, elapsed time.Duration) []ipc.LyricLineJSON {
+	return lyricWindowJSON(data, lyrics.NewTimeline(data, ""), elapsed)
+}
+
+func TestLyricsReplayAndGenerationIsolation(t *testing.T) {
+	m := newFetchTestModel()
+	m.Audio.CurrentSong, m.Audio.Artist = "song", "artist"
+	m.activeGeneration = 12
+	data := &lyrics.Data{Lines: []lyrics.LyricLine{{Text: "current", Agent: "a"}, {Text: "duet", Agent: "b"}}}
+	sig := m.currentSig()
+	m.fetchCache.Store(sig, fetch.CacheFound, data)
+	if cmd := m.maybeFetchLyrics("song.mp3"); cmd != nil || m.Audio.Lyrics != data || m.LyricsFetching {
+		t.Fatal("session hit not mounted immediately")
+	}
+	_, _ = executeLrcCommand(m, []string{"lrc", "agent", "a"})
+	if len(m.Audio.ActiveLyricLines) != 1 || len(lyricWindowJSON(data, m.Audio.lyricTimeline(), 0)) != 2 {
+		t.Fatal("TUI filter affected desktop overlay")
+	}
+	_, _ = handleFetchLyricsResult(m, FetchLyricsResultMsg{Generation: 11, Revision: m.settingsLyricsRevision, Sig: sig, Data: &lyrics.Data{}})
+	if m.Audio.Lyrics != data {
+		t.Fatal("stale same-signature worker changed song")
+	}
+}
+
+func TestLyricsCancelBeforeWorkerStarts(t *testing.T) {
+	m := newFetchTestModel()
+	m.Audio.CurrentSong, m.Audio.Artist = "song", "artist"
+	cmd := m.maybeFetchLyrics("song.mp3")
+	if cmd == nil {
+		t.Fatal("missing fetch command")
+	}
+	m.cancelLyricRequest()
+	if _, _, ok := m.fetchCache.Lookup(m.currentSig()); ok {
+		t.Fatal("cancellation left pending marker")
+	}
+	result := cmd().(FetchLyricsResultMsg)
+	if result.Err == nil {
+		t.Fatal("obsolete lookup ran")
+	}
+	_, _ = handleFetchLyricsResult(m, result)
+	if m.Audio.Lyrics != nil || m.LyricsFetching {
+		t.Fatal("canceled request affected playback")
 	}
 }

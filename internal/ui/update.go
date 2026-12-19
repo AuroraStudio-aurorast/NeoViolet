@@ -116,7 +116,7 @@ func handleTick(m *Model) (tea.Model, tea.Cmd) {
 	// highlights each word from elapsed without the line changing. Sends even
 	// when lyrics are nil so the GUI can clear stale display.
 	if m.DesktopLyricsEnabled && m.ipcServer != nil {
-		lines := buildLyricLinesJSON(m.Audio.Lyrics, m.Audio.Elapsed)
+		lines := lyricWindowJSON(m.Audio.Lyrics, m.Audio.lyricTimeline(), m.Audio.Elapsed)
 		sig := lyricSig(lines, m.Audio.LyricNextIndex)
 		now := time.Now()
 		changed := sig != m.Audio.LastSentLyricSig
