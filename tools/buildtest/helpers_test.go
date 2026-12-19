@@ -25,7 +25,7 @@ func newFixture(t *testing.T, scripts ...string) fixture {
 	}
 	f := fixture{root: filepath.Join(temp, "project with spaces")}
 	f.bin = filepath.Join(f.root, "test-bin")
-	for _, name := range append([]string{"Makefile", "deps/libopenmpt.lock"}, scripts...) {
+	for _, name := range append([]string{"Makefile", "deps/libopenmpt.lock", "deps/libopenmpt-macos-asset.sh"}, scripts...) {
 		data, err := os.ReadFile(filepath.Join("..", "..", name)) // #nosec G304 -- test-owned repository fixture paths.
 		if err != nil {
 			t.Fatal(err)

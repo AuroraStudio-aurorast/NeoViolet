@@ -3,9 +3,8 @@ set -eu
 
 # Fetching is separate from packaging: saved artifacts can be packaged offline.
 PROJECT_ROOT=$(cd "$(dirname "$0")/../.." && pwd -P)
-. "$PROJECT_ROOT/deps/libopenmpt.lock"
 : "${LIBOPENMPT_DYLIB:?missing LIBOPENMPT_DYLIB}"
-asset="libopenmpt-${LIBOPENMPT_VERSION}-macos${MACOS_MIN}-universal.dylib"
+asset=$(sh "$PROJECT_ROOT/deps/libopenmpt-macos-asset.sh")
 
 verified() {
     [ -f "$1" ] && [ -f "$2" ] || return 1

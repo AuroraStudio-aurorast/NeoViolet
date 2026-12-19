@@ -34,7 +34,7 @@ PACKAGE_OUTPUT_DIR ?= $(CURDIR)/dist
 WINDOWS_DLL_DIR ?= $(MINGW_PREFIX)/bin
 LIBOPENMPT_DLL ?= $(PACKAGE_INPUT_DIR)/libopenmpt.dll
 LIBOPENMPT_FETCH_DEP := $(if $(filter undefined,$(origin LIBOPENMPT_DYLIB)),deps/openmpt/macos)
-LIBOPENMPT_MACOS_ASSET = libopenmpt-$(shell sed -n 's/^LIBOPENMPT_VERSION=//p' deps/libopenmpt.lock)-macos$(shell sed -n 's/^MACOS_MIN=//p' deps/libopenmpt.lock)-universal.dylib
+LIBOPENMPT_MACOS_ASSET := $(shell sh deps/libopenmpt-macos-asset.sh)
 LIBOPENMPT_DYLIB ?= $(CURDIR)/.build/macos-deps/$(LIBOPENMPT_MACOS_ASSET)
 OBJDUMP ?= objdump
 export MACOS_MIN SIGN_IDENTITY PACKAGE_INPUT_DIR PACKAGE_OUTPUT_DIR
@@ -354,6 +354,7 @@ check/macos:
 	@sh tools/build/check-rust.sh darwin amd64 x86_64-apple-darwin
 
 check/shell:
+	sh -n deps/libopenmpt-macos-asset.sh
 	bash -n tools/osx-appbundle-builder/build.sh
 	sh -n tools/osx-appbundle-builder/fetch-openmpt.sh
 	bash -n tools/windows-package/package.sh

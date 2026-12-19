@@ -297,8 +297,8 @@ jobs:
           mkdir -p named
           case "${{ matrix.target }}" in
             macOS)
-              prefix="libopenmpt-${LIBOPENMPT_VERSION}-macos${MACOS_MIN}"
-              mv out/*/libopenmpt.0.dylib "named/$prefix-universal.dylib"
+              asset=$(sh deps/libopenmpt-macos-asset.sh)
+              mv out/*/libopenmpt.0.dylib "named/$asset"
               ;;
             musl)
               for src in out/*/libopenmpt-musl-*.so; do

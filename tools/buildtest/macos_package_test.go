@@ -129,6 +129,25 @@ fi
 	}
 }
 
+func TestMacPackageFailedRollbackKeepsBackup(t *testing.T) {
+	t.Parallel()
+	f := macFixture(t)
+	f.write(t, bundle+"/old-marker", "previous bundle")
+	f.tool(t, "mv", "case \"$1\" in */new|*/old) exit 1 ;; esac\nexec /bin/mv \"$@\"\n")
+	output, err := packageMac(t, f)
+	if err == nil || !strings.Contains(output, "previous bundle is at") {
+		t.Fatalf("expected recoverable backup diagnostic, got %v:\n%s", err, output)
+	}
+	backups, err := filepath.Glob(filepath.Join(f.root, "packages/.neoviolet-bundle.*/old/old-marker"))
+	if err != nil || len(backups) != 1 {
+		t.Fatalf("expected one recoverable backup: %v, %v", backups, err)
+	}
+	data, err := os.ReadFile(backups[0])
+	if err != nil || string(data) != "previous bundle" {
+		t.Fatalf("backup damaged: %q, %v", data, err)
+	}
+}
+
 func macBuildFixture(t *testing.T) fixture {
 	t.Helper()
 	f := macFixture(t)
