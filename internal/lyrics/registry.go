@@ -70,7 +70,21 @@ func FindAndParsePreferred(audioPath string, priority []string, preferred string
 	return ResolveLocal(context.Background(), audioPath, priority, preferred)
 }
 
-// ResolveLocal checks cancellation between parser attempts.
+// Keep seeking available for embedded tags while interrupting further reads
+// as soon as the track or requested format changes.
+type lyricInput struct {
+	*os.File
+	ctx context.Context
+}
+
+func (in lyricInput) Read(p []byte) (int, error) {
+	if err := in.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return in.File.Read(p)
+}
+
+// ResolveLocal checks cancellation during reads and between parser attempts.
 func ResolveLocal(ctx context.Context, audioPath string, priority []string, preferred string) (*Data, error) {
 	if len(priority) == 0 {
 		priority = parserNames
@@ -95,8 +109,11 @@ func ResolveLocal(ctx context.Context, audioPath string, priority []string, pref
 			logger.Warn("open lyric file failed", "format", name, "path", path, "error", err)
 			continue
 		}
-		data, err := f.Parse(file, path)
+		data, err := f.Parse(lyricInput{file, ctx}, path)
 		_ = file.Close()
+		if canceled := ctx.Err(); canceled != nil {
+			return nil, canceled
+		}
 		if err != nil {
 			logger.Warn("lyric parse failed", "format", name, "path", path, "error", err)
 			continue

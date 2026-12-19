@@ -38,7 +38,7 @@ func findSidecarWithExt(audioPath string, exts ...string) string {
 	base := audioPath[:len(audioPath)-len(ext)]
 	for _, candidate := range exts {
 		path := base + candidate
-		if _, err := os.Stat(path); err == nil {
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
 			return path
 		}
 	}
