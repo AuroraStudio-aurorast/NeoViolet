@@ -51,9 +51,7 @@ func handleMediaCtlCmd(m *Model, msg MediaCtlMsg) (tea.Model, tea.Cmd) {
 			m.Error.Set(err.Error(), m.Config.Error.Duration)
 		}
 	case mediactl.CmdStop:
-		m.Audio.Player.Pause()
-		m.Audio.IsPlaying = false
-		_ = m.Audio.Player.Seek(0)
+		_ = m.Audio.Rewind()
 	case mediactl.CmdSeek:
 		// MPRIS Seek offset is in microseconds
 		offset := time.Duration(msg.Command.Value) * time.Microsecond

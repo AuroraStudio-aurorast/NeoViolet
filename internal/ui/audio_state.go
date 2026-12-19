@@ -2,7 +2,6 @@ package ui
 
 import (
 	"fmt"
-	"math"
 	"sort"
 	"time"
 
@@ -21,44 +20,11 @@ func (a *AudioState) TogglePlayback() {
 	}
 }
 
-// SetPlaying applies an idempotent playback operation and records actual state.
-func (a *AudioState) SetPlaying(playing bool) error {
-	if a.Player == nil {
-		return fmt.Errorf("no audio loaded")
-	}
-	if playing && !a.Player.IsPlaying() {
-		if err := a.Player.Play(); err != nil {
-			a.IsPlaying = a.Player.IsPlaying()
-			return fmt.Errorf("playback failed: %w", err)
-		}
-		a.playbackRevision++
-	} else if !playing && a.Player.IsPlaying() {
-		a.Player.Pause()
-	}
-	a.IsPlaying = a.Player.IsPlaying()
-	return nil
-}
-
-// Close releases the underlying player.
-func (a *AudioState) Close() {
-	if a.Player != nil {
-		logger.Debug("AudioState.Close")
-		_ = a.Player.Close()
-		a.Player = nil
-	}
-}
-
-// Reset clears all audio state fields except Volume (which is preserved).
-func (a *AudioState) Reset() {
-	savedVolume := a.Volume
-	a.Player = nil
+// resetTrackDisplay discards presentation state belonging to the previous track.
+func (a *AudioState) resetTrackDisplay() {
 	a.CurrentSong = ""
 	a.Artist = ""
 	a.Album = ""
-	a.Progress = 0
-	a.Duration = 0
-	a.Elapsed = 0
-	a.IsPlaying = false
 	a.Lyrics = nil
 	a.LyricIndex = -1
 	a.LyricScrollOffset = 0
@@ -68,105 +34,15 @@ func (a *AudioState) Reset() {
 	a.lastActiveSig = ""
 	a.LyricNextIndex = -1
 	a.LyricGapDuration = 0
-	a.Volume = savedVolume
-}
-
-func clampVolume(v float64) float64 {
-	if v > 1.0 {
-		return 1.0
-	}
-	if v < 0 {
-		return 0
-	}
-	return math.Round(v*100) / 100
-}
-
-// AdjustVolume changes the volume by the given delta.
-func (a *AudioState) AdjustVolume(delta float64) {
-	a.Volume = clampVolume(a.Volume + delta)
-	logger.Debug("AdjustVolume", "delta", delta, "newVolume", a.Volume)
-	if a.Player != nil {
-		a.Player.SetVolume(a.Volume)
-	}
-}
-
-// SetVolume sets the volume to an absolute value.
-func (a *AudioState) SetVolume(vol float64) {
-	a.Volume = clampVolume(vol)
-	logger.Debug("SetVolume", "volume", a.Volume)
-	if a.Player != nil {
-		a.Player.SetVolume(a.Volume)
-	}
-}
-
-// UpdatePosition refreshes elapsed/position fields from the player.
-func (a *AudioState) UpdatePosition() {
-	if a.Player == nil {
-		return
-	}
-	a.IsPlaying = a.Player.IsPlaying()
-	pos := a.Player.Position()
-	dur := a.Player.Duration()
-
-	a.Elapsed = pos
-	if dur > 0 && a.Duration != dur {
-		a.Duration = dur
-	}
-	if a.Duration > 0 {
-		a.Progress = float64(pos) / float64(a.Duration)
-		if a.Progress > 1.0 {
-			a.Progress = 1.0
-		}
-		if a.Progress < 0 {
-			a.Progress = 0
-		}
-	} else {
-		a.Progress = 0
-	}
-}
-
-// SeekPlayer seeks the underlying player to the given position.
-func (a *AudioState) SeekPlayer(pos time.Duration) error {
-	if a.Player == nil {
-		return nil
-	}
-	logger.Debug("SeekPlayer", "position", pos)
-	err := a.Player.Seek(pos)
-	a.IsPlaying = a.Player.IsPlaying()
-	if err != nil {
-		return err
-	}
-	a.seekRevision++
-	a.UpdatePosition()
-	return nil
 }
 
 // SeekRelative seeks forward or backward by the given delta.
 func (a *AudioState) SeekRelative(delta time.Duration) time.Duration {
-	position, err := a.seekRelative(delta)
+	position, err := a.SeekBy(delta)
 	if err != nil {
 		logger.Warn("Seek failed", "err", err)
 	}
 	return position
-}
-
-func (a *AudioState) seekRelative(delta time.Duration) (time.Duration, error) {
-	if a.Player == nil {
-		return 0, nil
-	}
-	current := a.Player.Position()
-	if delta > 0 {
-		delta = min(delta, math.MaxInt64-current)
-	}
-	newPos := max(0, current+delta)
-	if a.Duration > 0 {
-		newPos = min(newPos, a.Duration)
-	}
-	logger.Debug("SeekRelative", "delta", delta, "from", current, "to", newPos)
-	if err := a.SeekPlayer(newPos); err != nil {
-		return current, err
-	}
-	return newPos, nil
 }
 
 // UpdateLyricIndex computes the active lyric line for the current position.

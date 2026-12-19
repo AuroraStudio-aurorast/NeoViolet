@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
 // mockPlayer implements playback.Player for testing.
@@ -46,7 +47,7 @@ func (m *mockPlayer) CoverImage() image.Image { return nil }
 
 func TestAudioState_UpdatePosition(t *testing.T) {
 	mp := &mockPlayer{position: 30 * time.Second, duration: 120 * time.Second}
-	a := &AudioState{Player: mp}
+	a := &AudioState{Session: playback.Session{Player: mp}}
 
 	a.UpdatePosition()
 
@@ -65,7 +66,7 @@ func TestAudioState_UpdatePosition_NilPlayer(_ *testing.T) {
 
 func TestAudioState_UpdatePosition_Clamp(t *testing.T) {
 	mp := &mockPlayer{position: 200 * time.Second, duration: 120 * time.Second}
-	a := &AudioState{Player: mp}
+	a := &AudioState{Session: playback.Session{Player: mp}}
 
 	a.UpdatePosition()
 
@@ -76,7 +77,7 @@ func TestAudioState_UpdatePosition_Clamp(t *testing.T) {
 
 func TestAudioState_UpdatePosition_Negative(t *testing.T) {
 	mp := &mockPlayer{position: -5 * time.Second, duration: 120 * time.Second}
-	a := &AudioState{Player: mp}
+	a := &AudioState{Session: playback.Session{Player: mp}}
 
 	a.UpdatePosition()
 
@@ -87,7 +88,7 @@ func TestAudioState_UpdatePosition_Negative(t *testing.T) {
 
 func TestAudioState_SeekRelative(t *testing.T) {
 	mp := &mockPlayer{position: 60 * time.Second, duration: 120 * time.Second}
-	a := &AudioState{Player: mp, Duration: 120 * time.Second}
+	a := &AudioState{Session: playback.Session{Player: mp, Duration: 120 * time.Second}}
 
 	got := a.SeekRelative(30 * time.Second)
 
@@ -101,7 +102,7 @@ func TestAudioState_SeekRelative(t *testing.T) {
 
 func TestAudioState_SeekRelative_ClampNeg(t *testing.T) {
 	mp := &mockPlayer{position: 10 * time.Second, duration: 120 * time.Second}
-	a := &AudioState{Player: mp, Duration: 120 * time.Second}
+	a := &AudioState{Session: playback.Session{Player: mp, Duration: 120 * time.Second}}
 
 	got := a.SeekRelative(-30 * time.Second)
 
@@ -112,7 +113,7 @@ func TestAudioState_SeekRelative_ClampNeg(t *testing.T) {
 
 func TestAudioState_SeekRelative_ClampOver(t *testing.T) {
 	mp := &mockPlayer{position: 110 * time.Second, duration: 120 * time.Second}
-	a := &AudioState{Player: mp, Duration: 120 * time.Second}
+	a := &AudioState{Session: playback.Session{Player: mp, Duration: 120 * time.Second}}
 
 	got := a.SeekRelative(30 * time.Second)
 
@@ -131,7 +132,7 @@ func TestAudioState_SeekRelative_NilPlayer(t *testing.T) {
 
 func TestAudioState_SeekPlayer(t *testing.T) {
 	mp := &mockPlayer{}
-	a := &AudioState{Player: mp}
+	a := &AudioState{Session: playback.Session{Player: mp}}
 
 	if err := a.SeekPlayer(30 * time.Second); err != nil {
 		t.Fatalf("SeekPlayer error: %v", err)
@@ -150,7 +151,7 @@ func TestAudioState_SeekPlayer_NilPlayer(t *testing.T) {
 
 func TestAudioState_TogglePlayback(t *testing.T) {
 	mp := &mockPlayer{playing: true}
-	a := &AudioState{Player: mp}
+	a := &AudioState{Session: playback.Session{Player: mp}}
 
 	a.TogglePlayback()
 	if mp.playing || a.IsPlaying {
@@ -170,7 +171,7 @@ func TestAudioState_TogglePlayback_NilPlayer(_ *testing.T) {
 
 func TestAudioState_Close(t *testing.T) {
 	mp := &mockPlayer{}
-	a := &AudioState{Player: mp}
+	a := &AudioState{Session: playback.Session{Player: mp}}
 
 	a.Close()
 	if !mp.closeCalled {
@@ -188,7 +189,7 @@ func TestAudioState_UpdateLyricIndex(t *testing.T) {
 			{Time: 3000 * time.Millisecond, Text: "line two"},
 		},
 	}
-	a := &AudioState{Lyrics: ld, Elapsed: 2000 * time.Millisecond}
+	a := &AudioState{Lyrics: ld, Session: playback.Session{Elapsed: 2000 * time.Millisecond}}
 
 	a.UpdateLyricIndex()
 
@@ -212,7 +213,7 @@ func TestAudioState_AdvanceLyricScroll_Nil(_ *testing.T) {
 }
 
 func TestAudioState_AdjustVolumeNoPlayer(t *testing.T) {
-	a := &AudioState{Volume: 0.5}
+	a := &AudioState{Session: playback.Session{Volume: 0.5}}
 
 	a.AdjustVolume(0.3)
 	if a.Volume != 0.8 {
@@ -221,7 +222,7 @@ func TestAudioState_AdjustVolumeNoPlayer(t *testing.T) {
 }
 
 func TestAudioState_SetVolumeNoPlayer(t *testing.T) {
-	a := &AudioState{Volume: 0.5}
+	a := &AudioState{Session: playback.Session{Volume: 0.5}}
 
 	a.SetVolume(0.2)
 	if a.Volume != 0.2 {
@@ -241,7 +242,7 @@ func TestSeekRefreshesPlaybackStateBeforeNextTick(t *testing.T) {
 	for _, playing := range []bool{false, true} {
 		t.Run(map[bool]string{false: "ended-before-tick", true: "playing"}[playing], func(t *testing.T) {
 			// The backend can finish before the next UI tick processes EOF.
-			a := AudioState{Player: &mockPlayer{playing: playing}, IsPlaying: true}
+			a := AudioState{Session: playback.Session{Player: &mockPlayer{playing: playing}, IsPlaying: true}}
 			if err := a.SeekPlayer(0); err != nil {
 				t.Fatal(err)
 			}
@@ -257,11 +258,11 @@ type failedSeekPlayer struct{ mockPlayer }
 func (*failedSeekPlayer) Seek(time.Duration) error { return errors.New("seek failed") }
 
 func TestFailedSeekRefreshesPlaybackStateWithoutAdvancingRevision(t *testing.T) {
-	a := AudioState{Player: &failedSeekPlayer{}, IsPlaying: true}
+	a := AudioState{Session: playback.Session{Player: &failedSeekPlayer{}, IsPlaying: true}}
 	if err := a.SeekPlayer(0); err == nil {
 		t.Fatal("seek failure was lost")
 	}
-	if a.IsPlaying || a.seekRevision != 0 {
+	if a.IsPlaying || a.SeekRevision() != 0 {
 		t.Fatal("failed seek retained stale playback state or advanced the seek revision")
 	}
 }

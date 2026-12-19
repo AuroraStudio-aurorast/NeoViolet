@@ -73,15 +73,7 @@ func (m *Model) finishRepeatRewind(msg repeatRewoundMsg) {
 	if m.pendingLoad == nil {
 		m.finishAudioLoad()
 	}
-	m.Audio.Player = msg.player
-	if msg.err != nil {
-		m.Error.Set(fmt.Sprintf("Repeat failed: %v", msg.err), 120)
-		return
-	}
-	m.Audio.seekRevision++
-	m.Audio.SetVolume(m.Audio.Volume)
-	if err := m.Audio.SetPlaying(play); err != nil {
+	if err := m.Audio.FinishRewind(msg.player, play, msg.err); err != nil {
 		m.Error.Set(fmt.Sprintf("Repeat failed: %v", err), 120)
 	}
-	m.Audio.UpdatePosition()
 }

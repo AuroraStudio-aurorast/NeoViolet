@@ -99,8 +99,7 @@ func (m *Model) repeatQueueEntry() tea.Cmd {
 	if player, ok := m.Audio.Player.(interface{ RewindMayBlock() bool }); ok && player.RewindMayBlock() {
 		return m.rewindInBackground()
 	}
-	m.Audio.Player.Pause()
-	if err := m.Audio.SeekPlayer(0); err != nil {
+	if err := m.Audio.Rewind(); err != nil {
 		return m.requestQueueLoad(m.session.entries[index], nil, false)
 	}
 	if err := m.Audio.SetPlaying(true); err != nil {

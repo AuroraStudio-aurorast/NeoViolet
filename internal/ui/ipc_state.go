@@ -25,7 +25,7 @@ func (m *Model) pushIPCState(force bool) {
 	last, discrete := m.ipcLastState, state
 	last.Position, discrete.Position = 0, 0
 	now := time.Now()
-	if !force && m.Audio.seekRevision == m.ipcLastSeekRevision && (state == m.ipcLastState || (last == discrete && now.Sub(m.ipcLastPush) < 250*time.Millisecond)) {
+	if !force && m.Audio.SeekRevision() == m.ipcLastSeekRevision && (state == m.ipcLastState || (last == discrete && now.Sub(m.ipcLastPush) < 250*time.Millisecond)) {
 		return
 	}
 	m.ipcRevision++
@@ -33,7 +33,7 @@ func (m *Model) pushIPCState(force bool) {
 	frame.Revision = m.ipcRevision
 	if err := m.ipcServer.SendTo(m.ipcSession, ipc.Message{Type: "state", State: &frame}); err == nil {
 		m.ipcLastState = state
-		m.ipcLastSeekRevision = m.Audio.seekRevision
+		m.ipcLastSeekRevision = m.Audio.SeekRevision()
 		m.ipcLastPush = now
 	}
 }

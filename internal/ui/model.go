@@ -142,7 +142,7 @@ func newModel(filePath string, cfg *config.Config, server *ipc.Server, managed b
 		newPlayer: factory,
 		pages:     newPageState(),
 		Audio: &AudioState{
-			Volume:     cfg.DefaultVolume,
+			Session:    playback.Session{Volume: cfg.DefaultVolume},
 			ShowLyrics: true,
 		},
 		UI: &State{

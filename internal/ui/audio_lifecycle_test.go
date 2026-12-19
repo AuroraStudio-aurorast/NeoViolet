@@ -3,6 +3,8 @@ package ui
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
 func TestStaleAudioLoadedClosesPlayer(t *testing.T) {
@@ -29,7 +31,7 @@ func TestLoadGenerationCaptured(t *testing.T) {
 
 func TestUIPlaybackStateTracksSynth(t *testing.T) {
 	p := &mockPlayer{playing: false}
-	a := AudioState{Player: p, IsPlaying: true}
+	a := AudioState{Session: playback.Session{Player: p, IsPlaying: true}}
 	a.UpdatePosition()
 	if a.IsPlaying {
 		t.Fatal("UI retained stale playing state")

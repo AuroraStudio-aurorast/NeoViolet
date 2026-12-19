@@ -50,49 +50,19 @@ func handleAudioLoaded(m *Model, msg AudioLoadedMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	if err := m.applyEffectsTo(msg.Player); err != nil {
-		_ = msg.Player.Close()
-		m.finishAudioLoad()
-		m.failQueueLoad()
-		message := fmt.Sprintf("Failed to apply effects: %v", err)
-		m.Error.Set(message, 180)
-		m.finishIPCOpen("failed", message)
-		return m, nil
-	}
-	current := m.Audio.Player
-	wasPlaying := current != nil && current.IsPlaying()
-	if wasPlaying {
-		current.Pause()
-	}
-	msg.Player.SetVolume(m.Audio.Volume)
-	if err := msg.Player.Play(); err != nil {
-		_ = msg.Player.Close()
-		message := fmt.Sprintf("Failed to start playback: %v", err)
-		if wasPlaying {
-			if resumeErr := current.Play(); resumeErr != nil {
-				message += fmt.Sprintf("; failed to resume current track: %v", resumeErr)
-			}
-			m.Audio.IsPlaying = current.IsPlaying()
-		}
-		m.finishAudioLoad()
-		m.failQueueLoad()
-		m.Error.Set(message, 180)
-		m.finishIPCOpen("failed", message)
-		return m, nil
+	if err := m.Audio.Replace(msg.Player, m.pages.effects); err != nil {
+		return handleAudioLoadFailed(m, AudioLoadFailedMsg{Message: fmt.Sprintf("Failed to %v", err), Timer: 180, Generation: msg.Generation})
 	}
 
 	m.cancelRewind()
 	m.finishAudioLoad()
-	m.Audio.Close()
-	m.Audio.Reset()
+	m.Audio.resetTrackDisplay()
 	m.Audio.LastSentLyricSig = ""
 	m.Accent = nil
 	m.activeGeneration = msg.Generation
 	m.rebuildProgressBar()
 	m.LyricsFetching = false
 	m.fetchCmd = nil
-	m.Audio.Player = msg.Player
-	m.Audio.Duration = msg.Player.Duration()
 
 	if msg.Player.Title() != "" {
 		m.Audio.CurrentSong = msg.Player.Title()
@@ -111,7 +81,6 @@ func handleAudioLoaded(m *Model, msg AudioLoadedMsg) (tea.Model, tea.Cmd) {
 	}
 
 	m.acceptQueueTrack(msg.Path)
-	m.Audio.IsPlaying = true
 
 	// Apply --seek flag: seek to initial position after playing starts
 	if m.pendingSeek > 0 {
@@ -178,7 +147,7 @@ func handleLoadTrack(m *Model, msg LoadTrackMsg) (tea.Model, tea.Cmd) {
 		m.followTrackAnimation = m.followTrackAnimation || m.animVisible() || m.animAuto() || m.Anim.Loading
 		m.heldTrackAnimation = m.heldTrackAnimation || m.Anim.Held()
 		m.Audio.Close()
-		m.Audio.Reset()
+		m.Audio.resetTrackDisplay()
 		m.Accent = nil
 		m.LyricsFetching = false
 		m.Anim.Close()

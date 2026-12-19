@@ -116,7 +116,9 @@ func TestLibraryQueueAdvancesOnceAndStopsOnError(t *testing.T) {
 	m.pendingLoad.cancel()
 	m.Loading = false
 	m.queueIntent = nil
-	m.queueEnded = false
+	p.ended = false
+	_, _ = m.Audio.PollEnd()
+	p.ended = true
 	m.Audio.IsPlaying = true
 	p.err = errors.New("decode failed")
 	if m.advanceQueueAtEnd() != nil || !m.Error.Visible {
@@ -294,7 +296,7 @@ func TestLibraryQueueCanFinishAgainAfterRewind(t *testing.T) {
 	p := &endedPlayer{mockPlayer: mockPlayer{playing: true}, ended: true}
 	m.Audio.Player = p
 	m.Audio.IsPlaying = true
-	m.queueEnded = true
+	_, _ = m.Audio.PollEnd()
 	p.ended = false
 	_ = m.advanceQueueAtEnd()
 	p.ended = true
@@ -321,7 +323,7 @@ func TestLibraryCompletionRearmsOnReplayWithoutAnIntermediateTick(t *testing.T) 
 	acceptQueueLoad(t, m)
 	p := &endedPlayer{mockPlayer: mockPlayer{playing: false}, ended: true}
 	m.Audio.Player = p
-	m.queueEnded = true
+	_, _ = m.Audio.PollEnd()
 	m.Audio.IsPlaying = false
 	if err := m.Audio.SetPlaying(true); err != nil {
 		t.Fatal(err)

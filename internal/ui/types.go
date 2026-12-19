@@ -159,17 +159,10 @@ func (k KeyMap) FullHelp() [][]key.Binding {
 
 // AudioState holds the audio playback state and lyric display state.
 type AudioState struct {
-	seekRevision      uint64
-	playbackRevision  uint64
-	Player            playback.Player
+	playback.Session
 	CurrentSong       string
 	Artist            string
 	Album             string
-	Progress          float64
-	Volume            float64
-	Duration          time.Duration
-	Elapsed           time.Duration
-	IsPlaying         bool
 	ShowLyrics        bool
 	Lyrics            *lyrics.Data
 	LyricIndex        int
@@ -264,44 +257,41 @@ func (e *MessageState) Tick() {
 
 // Model represents the main application state
 type Model struct {
-	playlists                playlistState
-	session                  sessionQueue
-	queueSequence            uint64
-	queueIntent              *queueLoadIntent
-	queueEnded               bool
-	queueEndSeekRevision     uint64
-	queueEndPlaybackRevision uint64
-	libraryTracks            []library.Track
-	librarySearch            []string // Lowercase metadata, rebuilt with each library snapshot.
-	scanGeneration           uint64
-	scanCancel               context.CancelFunc
-	scanDone, scanTotal      int
-	scanning                 bool
-	scanIssues               []string
-	configSave               *configSaveJob
-	volumeRevision           uint64
-	modeRevision             uint64
-	settingsLyricsRevision   uint64
-	playbackSavePending      bool
-	playbackSaveDue          time.Time
-	playbackSave             *playbackSaveJob
-	pages                    *pageState
-	Audio                    *AudioState
-	UI                       *State
-	Components               *ComponentState
-	Error                    *MessageState
-	Info                     *MessageState
-	Config                   *config.Config
-	Icons                    IconSet
-	Accent                   *accent.Accent
-	QuitConfirm              bool
-	ExitCode                 int
-	Loading                  bool
-	loadingTick              int
-	pendingPath              string
-	pendingSeek              time.Duration
-	CommandHistory           []string
-	historyIndex             int
+	playlists              playlistState
+	session                sessionQueue
+	queueSequence          uint64
+	queueIntent            *queueLoadIntent
+	libraryTracks          []library.Track
+	librarySearch          []string // Lowercase metadata, rebuilt with each library snapshot.
+	scanGeneration         uint64
+	scanCancel             context.CancelFunc
+	scanDone, scanTotal    int
+	scanning               bool
+	scanIssues             []string
+	configSave             *configSaveJob
+	volumeRevision         uint64
+	modeRevision           uint64
+	settingsLyricsRevision uint64
+	playbackSavePending    bool
+	playbackSaveDue        time.Time
+	playbackSave           *playbackSaveJob
+	pages                  *pageState
+	Audio                  *AudioState
+	UI                     *State
+	Components             *ComponentState
+	Error                  *MessageState
+	Info                   *MessageState
+	Config                 *config.Config
+	Icons                  IconSet
+	Accent                 *accent.Accent
+	QuitConfirm            bool
+	ExitCode               int
+	Loading                bool
+	loadingTick            int
+	pendingPath            string
+	pendingSeek            time.Duration
+	CommandHistory         []string
+	historyIndex           int
 
 	// Completion state for the command line. completionIndex is -1 while
 	// nothing is selected: the candidate list is shown passively, so <enter>

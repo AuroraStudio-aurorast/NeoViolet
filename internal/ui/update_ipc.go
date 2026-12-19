@@ -159,7 +159,7 @@ func (m *Model) ipcRequest(message ipc.Message) (tea.Cmd, error) {
 		if message.Delta == nil || math.IsNaN(*message.Delta) || math.Abs(*message.Delta) >= limit {
 			return nil, fmt.Errorf("delta must be a valid number of seconds")
 		}
-		if _, err := m.Audio.seekRelative(time.Duration(*message.Delta * float64(time.Second))); err != nil {
+		if _, err := m.Audio.SeekBy(time.Duration(*message.Delta * float64(time.Second))); err != nil {
 			return nil, fmt.Errorf("seek failed: %w", err)
 		}
 	case "play", "pause", "play_pause":

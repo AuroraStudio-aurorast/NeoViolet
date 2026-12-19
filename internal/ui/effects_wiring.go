@@ -7,16 +7,6 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
-func (m *Model) applyEffectsTo(player playback.Player) error {
-	controller, ok := player.(playback.EffectsController)
-	if !ok {
-		if m.pages.effects == (playback.EffectsSettings{}) {
-			return nil
-		}
-		return fmt.Errorf("effects unavailable for this playback backend")
-	}
-	return controller.SetEffects(m.pages.effects)
-}
 func (m *Model) applyEffectEdit(candidate playback.EffectsSettings) {
 	if candidate == m.pages.effects {
 		return

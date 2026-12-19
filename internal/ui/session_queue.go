@@ -174,7 +174,6 @@ func (m *Model) acceptQueueTrack(path string) {
 		track.Album = m.Audio.Album
 	}
 	m.acceptShuffleTrack(intent)
-	m.queueEnded = false
 	m.pages.cursors[1] = max(0, m.session.currentIndex())
 }
 func (m *Model) failQueueLoad() {
@@ -261,21 +260,10 @@ func (m *Model) advanceQueueAtEnd() tea.Cmd {
 	if m.Loading || m.Audio.Player == nil {
 		return nil
 	}
-	ended, err := m.Audio.Player.PlaybackEnd()
+	ended, err := m.Audio.PollEnd()
 	if !ended {
-		m.queueEnded = false
 		return nil
 	}
-	if m.queueEndSeekRevision != m.Audio.seekRevision || m.queueEndPlaybackRevision != m.Audio.playbackRevision {
-		m.queueEnded = false
-	}
-	if m.queueEnded {
-		return nil
-	}
-	m.queueEndSeekRevision = m.Audio.seekRevision
-	m.queueEndPlaybackRevision = m.Audio.playbackRevision
-	m.queueEnded = true
-	m.Audio.IsPlaying = false
 	if err != nil {
 		m.Error.Set(fmt.Sprintf("Playback failed: %v", err), 120)
 		return nil
