@@ -154,3 +154,35 @@ func TestPCMTemporaryFiles(t *testing.T) {
 		t.Fatalf("temporary files after failed open and close: %v, %v", entries, err)
 	}
 }
+
+// Both fixtures contain five seconds of audio, including a short final ALAC
+// packet and Opus pre-skip and end padding.
+func TestPCMContainerBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		rate int
+	}{{"test_alac.m4a", 44100}, {"test_opus.opus", 48000}} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := audio.OpenPCM(t.Context(), filepath.Join("..", "..", "testdata", tc.name), audio.PCMOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = r.Close() }()
+			buf := make([][2]float64, 1021)
+			total := 0
+			for total < 6*tc.rate {
+				n, err := r.ReadFrames(t.Context(), buf)
+				total += n
+				if errors.Is(err, io.EOF) {
+					break
+				}
+				if err != nil || n == 0 {
+					t.Fatalf("read = %d, %v", n, err)
+				}
+			}
+			if total != 5*tc.rate {
+				t.Fatalf("got %d frames, want %d", total, 5*tc.rate)
+			}
+		})
+	}
+}

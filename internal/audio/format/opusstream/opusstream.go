@@ -24,6 +24,8 @@ type Streamer struct {
 	packets     []cachedPacket
 	decoder     opus.Decoder
 	packetIndex int
+	preSkip     int
+	skip        int
 }
 
 // DecodeOGG opens an OGG file containing Opus audio and returns a beep.StreamSeekCloser.
@@ -83,11 +85,15 @@ func DecodeOGG(r io.ReadSeeker) (*Streamer, beep.Format, error) {
 	}
 
 	// Total samples from granule position minus pre-skip
-	totalSamples := int(granuleSamples - preSkip)
+	totalSamples := -int(header.PreSkip)
+	for _, p := range packets {
+		totalSamples += p.samples
+	}
 	if totalSamples <= 0 {
-		for _, p := range packets {
-			totalSamples += p.samples
-		}
+		return nil, beep.Format{}, fmt.Errorf("opus: pre-skip exceeds decoded audio")
+	}
+	if granuleSamples > preSkip && granuleSamples-preSkip < uint64(totalSamples) {
+		totalSamples = int(granuleSamples - preSkip)
 	}
 
 	decoder, err := opus.NewDecoderWithOutput(48000, int(header.Channels))
@@ -100,6 +106,8 @@ func DecodeOGG(r io.ReadSeeker) (*Streamer, beep.Format, error) {
 	s := &Streamer{
 		packets: packets,
 		decoder: decoder,
+		preSkip: int(header.PreSkip),
+		skip:    int(header.PreSkip),
 	}
 	s.TotalSamples = totalSamples
 	s.NumChannels = channels
@@ -119,7 +127,11 @@ func (s *Streamer) Stream(samples [][2]float64) (int, bool) {
 		return 0, false
 	}
 
-	totalNeeded := len(samples)
+	// The last granule excludes trailing packet padding.
+	totalNeeded := min(len(samples), s.TotalSamples-s.Position())
+	if totalNeeded <= 0 {
+		return 0, false
+	}
 	totalFilled := 0
 
 	for totalFilled < totalNeeded {
@@ -145,7 +157,8 @@ func (s *Streamer) Stream(samples [][2]float64) (int, bool) {
 
 		s.Buf = streamcore.Int16ToFloat64(out, s.NumChannels)
 		s.BufSamples = len(s.Buf) / 2
-		s.Pos = 0
+		s.Pos = min(s.skip, s.BufSamples)
+		s.skip -= s.Pos
 		s.packetIndex++
 	}
 
@@ -166,11 +179,13 @@ func (s *Streamer) Seek(samples int) error {
 
 	_ = s.decoder.Init(48000, s.NumChannels)
 
+	target := samples + s.preSkip
 	accum := 0
 	for i, pkt := range s.packets {
-		if accum+pkt.samples > samples {
+		if accum+pkt.samples > target {
 			s.packetIndex = i
-			s.CurrentSample.Store(int64(accum))
+			s.skip = target - accum
+			s.CurrentSample.Store(int64(samples))
 			s.ResetBuffer()
 			return nil
 		}
