@@ -124,6 +124,19 @@ func completionContextAt(value string, pos int) completionContext {
 	return completionContext{Seg: segment{Index: 0, Start: pos, End: pos}}
 }
 
+var playbackModeCandidates = func() []candidate {
+	descriptions := map[string]string{
+		config.PlaybackOrder:     "Play in queue order",
+		config.PlaybackRepeatOne: "Repeat the current track",
+		config.PlaybackShuffle:   "Shuffle the session queue",
+	}
+	var choices []candidate
+	for _, mode := range config.PlaybackModes() {
+		choices = append(choices, candidate{Value: mode, Desc: descriptions[mode]})
+	}
+	return choices
+}()
+
 // candidatesFor resolves the segment to its candidate source.
 // Previous segments are matched exactly: ":lrc sw " lists nothing rather than
 // guessing what "sw" meant.
@@ -137,6 +150,8 @@ func candidatesFor(ctx completionContext) []candidate {
 			return nil
 		}
 		switch spec.Name {
+		case "mode":
+			return filterCandidates(playbackModeCandidates, ctx.Seg.Prefix)
 		case "lrc":
 			return filterCandidates(lrcSubcommandCandidates(), ctx.Seg.Prefix)
 		case "open":

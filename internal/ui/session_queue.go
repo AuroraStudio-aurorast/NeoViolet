@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
 )
 
@@ -18,8 +19,11 @@ type queueEntry struct {
 }
 type sessionQueue struct {
 	entries                         []queueEntry
+	currentHint                     int
 	current, detached, detachedNext uint64 // detached identifies playback removed from entries.
 	removed                         *queueRemoval
+	shuffle                         shuffleState
+	shuffleFailed                   map[uint64]bool
 }
 type queueRemoval struct {
 	entry       queueEntry
@@ -28,6 +32,7 @@ type queueRemoval struct {
 	pending     *queueLoadIntent
 }
 type queueLoadIntent struct {
+	shuffle      *shuffleState
 	detachedNext uint64
 	detached     bool
 	generation   int
@@ -73,6 +78,19 @@ func (m *Model) requestQueueLoad(entry queueEntry, replacement []queueEntry, rep
 	m.queueIntent = &queueLoadIntent{generation: m.loadGeneration, entry: entry.id, track: entry.track, replacement: replacement, replace: replace}
 	return cmd
 }
+
+// Reuse the last position across frames, checking the ID after queue edits.
+func (q *sessionQueue) currentIndex() int {
+	if q.current == 0 {
+		return -1
+	}
+	i := q.currentHint
+	if i < 0 || i >= len(q.entries) || q.entries[i].id != q.current {
+		q.currentHint = queueIndex(q.entries, q.current)
+	}
+	return q.currentHint
+}
+
 func queueIndex(entries []queueEntry, id uint64) int {
 	for i, entry := range entries {
 		if entry.id == id {
@@ -82,6 +100,9 @@ func queueIndex(entries []queueEntry, id uint64) int {
 	return -1
 }
 func (m *Model) stepQueue(delta int) tea.Cmd {
+	if m.playbackMode() == config.PlaybackShuffle {
+		return m.stepShuffleQueue(delta)
+	}
 	entries, current := m.session.entries, m.session.current
 	detachedNext := m.session.detachedNext
 	replacement := false
@@ -141,7 +162,7 @@ func (m *Model) acceptQueueTrack(path string) {
 		m.session.detachedNext = 0
 		m.session.removed = nil
 	}
-	if index := queueIndex(m.session.entries, m.session.current); index >= 0 {
+	if index := m.session.currentIndex(); index >= 0 {
 		track := &m.session.entries[index].track
 		track.Duration = m.Audio.Duration
 		if m.Audio.CurrentSong != "" {
@@ -152,10 +173,17 @@ func (m *Model) acceptQueueTrack(path string) {
 		}
 		track.Album = m.Audio.Album
 	}
+	m.acceptShuffleTrack(intent)
 	m.queueEnded = false
-	m.pages.cursors[1] = max(0, queueIndex(m.session.entries, m.session.current))
+	m.pages.cursors[1] = max(0, m.session.currentIndex())
 }
 func (m *Model) failQueueLoad() {
+	if intent := m.queueIntent; intent != nil && intent.shuffle != nil && !intent.replace {
+		if m.session.shuffleFailed == nil {
+			m.session.shuffleFailed = make(map[uint64]bool)
+		}
+		m.session.shuffleFailed[intent.entry] = true
+	}
 	m.queueIntent = nil
 	if m.Config.TrackSwitchMode == "immediate" {
 		m.session.current = 0
@@ -255,6 +283,9 @@ func (m *Model) advanceQueueAtEnd() tea.Cmd {
 	if err != nil {
 		m.Error.Set(fmt.Sprintf("Playback failed: %v", err), 120)
 		return nil
+	}
+	if m.playbackMode() == config.PlaybackRepeatOne && m.session.currentIndex() >= 0 {
+		return m.repeatQueueEntry()
 	}
 	cmd := m.stepQueue(1)
 	if cmd == nil {

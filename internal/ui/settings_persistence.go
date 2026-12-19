@@ -14,15 +14,16 @@ import (
 )
 
 type configSaveJob struct {
-	receipt        *ipcOpenRequest
-	preserveDraft  bool
-	saveDraft      bool
-	snapshot       config.Config
-	changed        map[string]bool
-	volumeRevision uint64
-	run            func() configSavedMsg
-	quit           bool
-	pendingVolume  bool
+	receipt             *ipcOpenRequest
+	preserveDraft       bool
+	saveDraft           bool
+	snapshot            config.Config
+	changed             map[string]bool
+	volumeRevision      uint64
+	modeRevision        uint64
+	run                 func() configSavedMsg
+	quit                bool
+	pendingPlaybackSave bool
 }
 type configSavedMsg struct {
 	job *configSaveJob
@@ -89,16 +90,20 @@ func (m *Model) saveSettings(quit bool) tea.Cmd {
 }
 
 func (m *Model) startConfigSave(candidate config.Config, changed map[string]bool, quit bool) tea.Cmd {
-	previousVolume := m.volumeSave
-	job := &configSaveJob{snapshot: candidate, changed: changed, volumeRevision: m.volumeRevision, quit: quit, pendingVolume: m.volumeSavePending || previousVolume != nil}
-	m.volumeSave = nil
-	m.volumeSavePending = false // This snapshot includes the latest remembered volume.
+	previousPlaybackSave := m.playbackSave
+	job := &configSaveJob{
+		snapshot: candidate, changed: changed, quit: quit,
+		volumeRevision: m.volumeRevision, modeRevision: m.modeRevision,
+		pendingPlaybackSave: m.playbackSavePending || previousPlaybackSave != nil,
+	}
+	m.playbackSave = nil
+	m.playbackSavePending = false // This snapshot includes remembered volume and mode.
 	m.configSave = job
 	m.Info.Set("Saving configuration…", max(90, m.Config.Error.Duration))
 	job.run = sync.OnceValue(func() configSavedMsg {
 		// Serialize snapshots in the worker, never by waiting in Update.
-		if previousVolume != nil {
-			_ = previousVolume.run()
+		if previousPlaybackSave != nil {
+			_ = previousPlaybackSave.run()
 		}
 		var err error
 		if job.changed["soundfont_path"] {
@@ -129,10 +134,13 @@ func (m *Model) finishSettingsSave(msg configSavedMsg) tea.Cmd {
 			m.ipcResult(r.session, r.id, "failed", msg.err.Error())
 		}
 		m.Error.Set(fmt.Sprintf("Save failed: %v", msg.err), max(90, m.Config.Error.Duration))
-		m.volumeSavePending = m.volumeSavePending || msg.job.pendingVolume
+		m.playbackSavePending = m.playbackSavePending || msg.job.pendingPlaybackSave
 		return nil
 	}
 	cfg := msg.job.snapshot.Clone()
+	if m.modeRevision != msg.job.modeRevision {
+		cfg.PlaybackMode = m.Config.PlaybackMode
+	}
 	if m.volumeRevision != msg.job.volumeRevision {
 		cfg.DefaultVolume = m.Audio.Volume
 	} else if msg.job.changed["default_volume"] {
@@ -183,7 +191,7 @@ func (m *Model) finishSettingsSave(msg configSavedMsg) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// Shutdown joins the sole settings writer before the CLI's final volume save.
+// Shutdown joins the sole settings writer before the final playback preferences save.
 // The worker owns only an immutable snapshot; all model changes stay here.
 func (m *Model) flushSettingsSave() {
 	for m.configSave != nil {
@@ -194,6 +202,9 @@ func (m *Model) flushSettingsSave() {
 	}
 }
 func (m *Model) applySavedSettings(cfg config.Config, changed map[string]bool) {
+	if cfg.PlaybackMode != m.Config.PlaybackMode {
+		m.resetShuffle()
+	}
 	*m.Config = cfg
 	if changed["desktop_lyrics.enabled"] {
 		m.setDesktopLyricsEnabled(cfg.DesktopLyrics.Enabled)

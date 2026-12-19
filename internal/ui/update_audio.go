@@ -17,6 +17,9 @@ import (
 func (m *Model) finishAudioLoad() {
 	m.pendingLoad.cancel()
 	m.pendingLoad = nil
+	if m.rewindLoad != nil {
+		return
+	}
 	// Only startup draws on the normal screen. Runtime loads leave cleanup
 	// to the renderer so its cached helpbar still matches the terminal.
 	if m.Loading && !m.switchingTrack {
@@ -43,13 +46,13 @@ func handleAudioLoaded(m *Model, msg AudioLoadedMsg) (tea.Model, tea.Cmd) {
 		discardAudioLoaded(msg)
 		return m, nil
 	}
-	if msg.load != nil && !msg.load.take() {
+	if msg.load != nil && !msg.load.claimPlayer() {
 		return m, nil
 	}
-	m.finishAudioLoad()
 
 	if err := m.applyEffectsTo(msg.Player); err != nil {
 		_ = msg.Player.Close()
+		m.finishAudioLoad()
 		m.failQueueLoad()
 		message := fmt.Sprintf("Failed to apply effects: %v", err)
 		m.Error.Set(message, 180)
@@ -71,12 +74,15 @@ func handleAudioLoaded(m *Model, msg AudioLoadedMsg) (tea.Model, tea.Cmd) {
 			}
 			m.Audio.IsPlaying = current.IsPlaying()
 		}
+		m.finishAudioLoad()
 		m.failQueueLoad()
 		m.Error.Set(message, 180)
 		m.finishIPCOpen("failed", message)
 		return m, nil
 	}
 
+	m.cancelRewind()
+	m.finishAudioLoad()
 	m.Audio.Close()
 	m.Audio.Reset()
 	m.Audio.LastSentLyricSig = ""
@@ -168,6 +174,7 @@ func handleLoadTrack(m *Model, msg LoadTrackMsg) (tea.Model, tea.Cmd) {
 		m.preferredLyricFormat = ""
 	}
 	if m.Config.TrackSwitchMode == config.TrackSwitchImmediate {
+		m.cancelRewind()
 		m.followTrackAnimation = m.followTrackAnimation || m.animVisible() || m.animAuto() || m.Anim.Loading
 		m.heldTrackAnimation = m.heldTrackAnimation || m.Anim.Held()
 		m.Audio.Close()

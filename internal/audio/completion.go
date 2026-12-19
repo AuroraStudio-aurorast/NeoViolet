@@ -43,3 +43,11 @@ func (p *Player) PlaybackEnd() (bool, error) {
 	}
 	return true, p.completion.err
 }
+
+// RewindMayBlock reports whether an automatic rewind can block on decoder I/O.
+func (p *Player) RewindMayBlock() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	stream, ok := p.streamer.(interface{ RewindMayBlock() bool })
+	return ok && stream.RewindMayBlock()
+}

@@ -120,15 +120,11 @@ fn setup_menus_keep_all_items_visible_but_disable_mouse_and_keyboard_dispatch() 
         }
         for (group, items) in disabled.iter().enumerate() {
             state.update(Message::SelectGroup(group));
-            for item in 0..items.items.len() {
-                state.update(Message::HoverItem(item));
+            for (index, item) in items.items.iter().enumerate() {
+                state.update(Message::HoverItem(index));
                 assert!(state.key(&Key::Named(Named::Enter), true).is_none());
                 assert!(state.key(&Key::Named(Named::Space), true).is_none());
-                assert!(
-                    state
-                        .update(Message::Action(items.items[item].action))
-                        .is_none()
-                );
+                assert!(state.update(Message::Action(item.action)).is_none());
             }
         }
         state.update(Message::SelectGroup(0));

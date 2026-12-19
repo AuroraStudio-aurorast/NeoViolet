@@ -14,9 +14,10 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 )
 
-// audioLoad owns a prepared player until the UI accepts it. Cancellation also
-// releases a result already queued in Bubble Tea, where it may never be handled.
+// Cancellation closes only the player held here. A worker owns it between
+// claimPlayer and deliver, then the UI claims it when accepting the result.
 type audioLoad struct {
+	rewind        *repeatPlayback
 	mu            sync.Mutex
 	canceled      bool
 	cancelRequest context.CancelFunc
@@ -42,7 +43,7 @@ func (l *audioLoad) cancel() {
 	}
 }
 
-func (l *audioLoad) take() bool {
+func (l *audioLoad) claimPlayer() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.canceled {
@@ -54,19 +55,24 @@ func (l *audioLoad) take() bool {
 }
 
 func (l *audioLoad) deliver(msg tea.Msg) tea.Msg {
+	var player audio.AudioPlayer
+	switch loaded := msg.(type) {
+	case AudioLoadedMsg:
+		player = loaded.Player
+		loaded.load = l
+		msg = loaded
+	case repeatRewoundMsg:
+		player = loaded.player
+	}
 	l.mu.Lock()
 	if l.canceled {
 		l.mu.Unlock()
-		if loaded, ok := msg.(AudioLoadedMsg); ok {
-			_ = loaded.Player.Close()
+		if player != nil {
+			_ = player.Close()
 		}
 		return nil
 	}
-	if loaded, ok := msg.(AudioLoadedMsg); ok {
-		l.player = loaded.Player
-		loaded.load = l
-		msg = loaded
-	}
+	l.player = player
 	l.mu.Unlock()
 	return msg
 }

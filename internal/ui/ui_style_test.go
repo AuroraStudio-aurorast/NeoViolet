@@ -67,14 +67,25 @@ func TestUIStyle_FocusChangesColorWithoutMovingContent(t *testing.T) {
 		content = append(content, renderContent(m, m.layoutPlan()))
 		footer = append(footer, renderFooter(m, m.layoutPlan()))
 	}
-	for _, frames := range [][]string{tabs, content, footer} {
+	// Focus expands only the mode label on the title row.
+	compact := strings.Split(stripANSI(footer[0]), "\n")
+	expanded := strings.Split(stripANSI(footer[2]), "\n")
+	if len(compact) != len(expanded) || stripANSI(footer[0]) != stripANSI(footer[1]) {
+		t.Fatal("footer geometry or compact layout changed")
+	}
+	for i := range compact {
+		if i != 1 && compact[i] != expanded[i] {
+			t.Fatalf("focus moved footer row %d", i)
+		}
+	}
+	for _, frames := range [][]string{tabs, content} {
 		for _, s := range frames[1:] {
 			if stripANSI(s) != stripANSI(frames[0]) {
 				t.Fatal("focus moved or changed content")
 			}
 		}
 	}
-	if tabs[0] == tabs[1] || content[0] == content[1] || footer[1] == footer[2] {
+	if tabs[0] == tabs[1] || content[0] == content[1] || strings.Split(footer[1], "\n")[0] == strings.Split(footer[2], "\n")[0] {
 		t.Fatal("focused region has no visible style change")
 	}
 	for _, row := range strings.Split(stripANSI(content[1]), "\n") {
