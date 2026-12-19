@@ -256,12 +256,9 @@ func (m *Model) cleanup() {
 	if m.exiting {
 		return
 	}
-	if m.scanCancel != nil {
-		m.scanCancel()
-	}
+	m.scanner.Cancel()
 	m.flushPlaylistSave()
 	m.flushSettingsSave()
-	m.flushPlaybackSave()
 	m.flushDeferredPlaybackPreferences()
 	m.exiting = true
 	m.cancelLyricRequest()

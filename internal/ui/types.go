@@ -12,6 +12,7 @@ import (
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/accent"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/anim"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/app/collection"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
@@ -249,19 +250,14 @@ type Model struct {
 	queueIntent            *queue.Intent
 	libraryTracks          []library.Track
 	librarySearch          []string // Lowercase metadata, rebuilt with each library snapshot.
-	scanGeneration         uint64
-	scanCancel             context.CancelFunc
+	scanner                collection.Scanner
 	scanDone, scanTotal    int
 	scanning               bool
 	scanIssues             []string
 	configSave             *configSaveJob
-	volumeRevision         uint64
-	modeRevision           uint64
+	preferences            config.SaveCoordinator
 	settingsLyricsRevision uint64
 	cancelLyrics           context.CancelFunc
-	playbackSavePending    bool
-	playbackSaveDue        time.Time
-	playbackSave           *playbackSaveJob
 	pages                  *pageState
 	Audio                  *AudioState
 	UI                     *State
