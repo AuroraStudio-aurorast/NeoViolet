@@ -58,7 +58,7 @@ func TestSavedQueueCapturePublishesOnlyAfterDiskSuccess(t *testing.T) {
 		t.Fatal("editor remained after success")
 	}
 	// A fresh model reads persisted lists even with an empty library.
-	other := NewModel("", m.Config)
+	other := newTestModel("", m.Config)
 	playlistResult(t, other, other.loadPlaylists())
 	if len(other.playlists.lists) != 1 || other.playlists.lists[0].Name != "Evening, 雨" {
 		t.Fatal("restart lost list")

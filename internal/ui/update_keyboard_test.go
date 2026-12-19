@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
 )
@@ -17,8 +18,12 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+func newTestModel(path string, cfg *config.Config) *Model {
+	return NewModel(path, cfg, audio.NewBeepPlayer)
+}
+
 func setupModel() *Model {
-	return NewModel("", &config.Config{
+	return newTestModel("", &config.Config{
 		CommandHistory: config.CommandHistoryConfig{Max: 50},
 		Error:          config.ErrorConfig{Duration: 90},
 		VolumeStep:     0.1,

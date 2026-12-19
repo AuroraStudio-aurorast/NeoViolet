@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
@@ -80,7 +81,7 @@ func (m *Model) activate(cfg *config.Config) {
 	if m.path == "" && m.deferredLoad != nil {
 		m.path = m.deferredLoad.Path
 	}
-	m.player = ui.NewModelWithIPC(m.path, cfg, m.server, m.seek)
+	m.player = ui.NewModelWithIPC(m.path, cfg, m.server, audio.NewBeepPlayer, m.seek)
 	m.player.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
 	if m.controller != nil {
 		m.player.Update(ui.MediaCtlReadyMsg{Controller: m.controller})

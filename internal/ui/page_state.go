@@ -5,9 +5,9 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
 type pageEditor struct {
@@ -37,7 +37,7 @@ type pageState struct {
 	deletePlaylist           string
 	confirmPlaylistSave      *playlistSaveJob
 	effect                   int
-	effects                  audio.EffectsSettings
+	effects                  playback.EffectsSettings
 	settings                 []pageSetting
 	draft                    config.Config
 	baseline                 config.Config

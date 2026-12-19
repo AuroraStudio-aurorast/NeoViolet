@@ -24,7 +24,7 @@ func wiredSettingsModel(t *testing.T) *Model {
 	cfg.IconTheme = "fallback"
 	cfg.SeekStep = 13
 	cfg.DefaultVolume = .4
-	m := NewModel("", &cfg)
+	m := newTestModel("", &cfg)
 	m.UI.ActiveTab = 3
 	m.UI.Focus = FocusContent
 	return m

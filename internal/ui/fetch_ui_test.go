@@ -11,7 +11,7 @@ import (
 
 func newFetchTestModel() *Model {
 	cfg := config.DefaultConfig()
-	m := NewModel("", &cfg)
+	m := newTestModel("", &cfg)
 	m.fetchCache = fetch.NewCache()
 	m.fetchRateLimit = fetch.NewRateLimit()
 	return m

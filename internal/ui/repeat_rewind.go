@@ -5,7 +5,7 @@ import (
 	"image"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
 // repeatPlayback is read and updated only by the UI while the worker owns audio.
@@ -27,7 +27,7 @@ func (m *Model) hasAudioTrack() bool {
 }
 
 type repeatRewoundMsg struct {
-	player audio.AudioPlayer
+	player playback.Player
 	load   *audioLoad
 	err    error
 }

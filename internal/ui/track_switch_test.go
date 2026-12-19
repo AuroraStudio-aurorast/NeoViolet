@@ -10,6 +10,7 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/accent"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
 type switchPlayer struct {
@@ -168,7 +169,7 @@ func TestTrackSwitchDiscardsSupersededResults(t *testing.T) {
 func TestTrackSwitchIgnoresStaleStartupFailure(t *testing.T) {
 	m, _ := currentTrackModel()
 	dispatcherModel(t, m, LoadTrackMsg{Path: "next.flac"})
-	msg := loadAudio(filepath.Join(t.TempDir(), "startup.flac"), "", "auto", 0)
+	msg := loadAudioContext(t.Context(), m.newPlayer, playback.Options{}, filepath.Join(t.TempDir(), "startup.flac"), 0)
 	dispatcherModel(t, m, msg)
 	if !m.Loading || m.Error.Visible {
 		t.Error("generation-zero startup failure interrupted a newer load")

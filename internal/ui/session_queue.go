@@ -261,11 +261,7 @@ func (m *Model) advanceQueueAtEnd() tea.Cmd {
 	if m.Loading || m.Audio.Player == nil {
 		return nil
 	}
-	reporter, ok := m.Audio.Player.(interface{ PlaybackEnd() (bool, error) })
-	if !ok {
-		return nil
-	}
-	ended, err := reporter.PlaybackEnd()
+	ended, err := m.Audio.Player.PlaybackEnd()
 	if !ended {
 		m.queueEnded = false
 		return nil

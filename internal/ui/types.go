@@ -13,13 +13,13 @@ import (
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/accent"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/anim"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/fetch"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/mediactl"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
 // Mode represents the current input mode
@@ -66,7 +66,7 @@ type (
 
 	// AudioLoadedMsg signals that a track finished loading.
 	AudioLoadedMsg struct {
-		Player     audio.AudioPlayer
+		Player     playback.Player
 		Path       string
 		Generation int // matches Model.loadGeneration; stale messages are ignored
 		load       *audioLoad
@@ -161,7 +161,7 @@ func (k KeyMap) FullHelp() [][]key.Binding {
 type AudioState struct {
 	seekRevision      uint64
 	playbackRevision  uint64
-	Player            audio.AudioPlayer
+	Player            playback.Player
 	CurrentSong       string
 	Artist            string
 	Album             string
@@ -320,6 +320,7 @@ type Model struct {
 	// preventing stale load results from corrupting state on rapid switches.
 	loadGeneration   int
 	activeGeneration int
+	newPlayer        playback.PlayerFactory
 	pendingLoad      *audioLoad
 	rewindLoad       *audioLoad
 	exiting          bool

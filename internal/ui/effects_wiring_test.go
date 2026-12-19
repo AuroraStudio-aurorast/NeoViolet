@@ -7,18 +7,17 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
-	"github.com/gopxl/beep/v2"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
 type effectsPlayer struct {
 	mockPlayer
-	settings   audio.EffectsSettings
+	settings   playback.EffectsSettings
 	effectsErr error
 	calls      int
 }
 
-func (p *effectsPlayer) SetEffects(s audio.EffectsSettings) error {
+func (p *effectsPlayer) SetEffects(s playback.EffectsSettings) error {
 	p.calls++
 	if p.effectsErr != nil {
 		return p.effectsErr
@@ -26,8 +25,8 @@ func (p *effectsPlayer) SetEffects(s audio.EffectsSettings) error {
 	p.settings = s
 	return nil
 }
-func (p *effectsPlayer) Effects() audio.EffectsSettings     { return p.settings }
-func (p *effectsPlayer) EffectsSampleRate() beep.SampleRate { return 8000 }
+func (p *effectsPlayer) Effects() playback.EffectsSettings { return p.settings }
+func (p *effectsPlayer) EffectsSampleRate() int            { return 8000 }
 func effectsFixture(t *testing.T) (*Model, *effectsPlayer) {
 	t.Helper()
 	m := wiredSettingsModel(t)

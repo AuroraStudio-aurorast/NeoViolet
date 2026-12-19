@@ -20,7 +20,7 @@ func benchmarkPageModel(count int) *Model {
 	cfg.IconTheme = "fallback"
 	cfg.Library.Roots = []string{"/music"}
 	cfg.Lyrics.Panel.Mode = config.PanelModeOff
-	m := NewModel("", &cfg)
+	m := newTestModel("", &cfg)
 	m.UI.Width, m.UI.Height, m.UI.Focus = 120, 30, FocusContent
 	tracks := make([]library.Track, count)
 	for i := range tracks {

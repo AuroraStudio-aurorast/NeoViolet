@@ -14,12 +14,12 @@ import (
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/accent"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/anim"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/fetch"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/mediactl"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
 // Global key bindings
@@ -84,16 +84,16 @@ var keys = KeyMap{
 }
 
 // NewModel constructs the application model with the given config.
-func NewModel(filePath string, cfg *config.Config, seekTo ...time.Duration) *Model {
-	return newModel(filePath, cfg, nil, false, seekTo...)
+func NewModel(filePath string, cfg *config.Config, factory playback.PlayerFactory, seekTo ...time.Duration) *Model {
+	return newModel(filePath, cfg, nil, false, factory, seekTo...)
 }
 
 // NewModelWithIPC shares the startup host's session and input/event owner.
-func NewModelWithIPC(filePath string, cfg *config.Config, server *ipc.Server, seekTo ...time.Duration) *Model {
-	return newModel(filePath, cfg, server, true, seekTo...)
+func NewModelWithIPC(filePath string, cfg *config.Config, server *ipc.Server, factory playback.PlayerFactory, seekTo ...time.Duration) *Model {
+	return newModel(filePath, cfg, server, true, factory, seekTo...)
 }
 
-func newModel(filePath string, cfg *config.Config, server *ipc.Server, managed bool, seekTo ...time.Duration) *Model {
+func newModel(filePath string, cfg *config.Config, server *ipc.Server, managed bool, factory playback.PlayerFactory, seekTo ...time.Duration) *Model {
 	if cfg == nil {
 		cfg = &config.Config{}
 	}
@@ -139,7 +139,8 @@ func newModel(filePath string, cfg *config.Config, server *ipc.Server, managed b
 	}
 
 	m := &Model{
-		pages: newPageState(),
+		newPlayer: factory,
+		pages:     newPageState(),
 		Audio: &AudioState{
 			Volume:     cfg.DefaultVolume,
 			ShowLyrics: true,
@@ -352,7 +353,7 @@ func (m *Model) updatePlaybackState() tea.Cmd {
 	return tea.Batch(m.Components.ProgressBar.SetPercent(m.Audio.Progress), m.advanceQueueAtEnd())
 }
 
-func loadAccentCmd(player audio.AudioPlayer, generation int) tea.Cmd {
+func loadAccentCmd(player playback.Player, generation int) tea.Cmd {
 	return func() tea.Msg {
 		img := player.CoverImage()
 		if img == nil {

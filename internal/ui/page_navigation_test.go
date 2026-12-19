@@ -160,7 +160,7 @@ func TestSessionEffectsAreBoundedAndResetLocally(t *testing.T) {
 
 func TestSampleFormatPickerOrdersAndCancelsWithoutSaving(t *testing.T) {
 	cfg := config.DefaultConfig()
-	m := NewModel("", &cfg)
+	m := newTestModel("", &cfg)
 	m.UI.Focus = FocusContent
 	m.UI.ActiveTab = 3
 	pageKey(m, '2', "2")
@@ -182,7 +182,7 @@ func TestSampleFormatPickerOrdersAndCancelsWithoutSaving(t *testing.T) {
 
 func TestSampleFormatPickerCancelDiscardsChanges(t *testing.T) {
 	cfg := config.DefaultConfig()
-	m := NewModel("", &cfg)
+	m := newTestModel("", &cfg)
 	m.UI.Focus = FocusContent
 	m.UI.ActiveTab = 3
 	pageKey(m, '2', "2")

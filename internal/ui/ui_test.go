@@ -6,12 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gopxl/beep/v2"
-
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
 )
 
-// mockPlayer implements audio.AudioPlayer for testing.
+// mockPlayer implements playback.Player for testing.
 type mockPlayer struct {
 	path        string
 	playing     bool
@@ -25,11 +23,10 @@ type mockPlayer struct {
 	closeCalled bool
 }
 
-func (m *mockPlayer) Open(_ string) error { return nil }
-func (m *mockPlayer) Play() error         { m.playing = true; m.playCalled = true; return nil }
-func (m *mockPlayer) Pause()              { m.playing = false; m.pauseCalled = true }
-func (m *mockPlayer) Stop()               { m.playing = false }
-func (m *mockPlayer) Toggle()             { m.playing = !m.playing }
+func (m *mockPlayer) BackendName() string        { return "beep" }
+func (m *mockPlayer) PlaybackEnd() (bool, error) { return false, nil }
+func (m *mockPlayer) Play() error                { m.playing = true; m.playCalled = true; return nil }
+func (m *mockPlayer) Pause()                     { m.playing = false; m.pauseCalled = true }
 func (m *mockPlayer) Seek(pos time.Duration) error {
 	m.seekCalled = true
 	m.lastSeekPos = pos
@@ -37,14 +34,10 @@ func (m *mockPlayer) Seek(pos time.Duration) error {
 	return nil
 }
 func (m *mockPlayer) SetVolume(vol float64)   { m.volume = vol }
-func (m *mockPlayer) Volume() float64         { return m.volume }
 func (m *mockPlayer) IsPlaying() bool         { return m.playing }
 func (m *mockPlayer) Duration() time.Duration { return m.duration }
 func (m *mockPlayer) Position() time.Duration { return m.position }
 func (m *mockPlayer) Close() error            { m.closeCalled = true; return nil }
-func (m *mockPlayer) Format() beep.Format {
-	return beep.Format{SampleRate: 44100, NumChannels: 2, Precision: 4}
-}
 func (m *mockPlayer) Path() string            { return m.path }
 func (m *mockPlayer) Title() string           { return "" }
 func (m *mockPlayer) Artist() string          { return "" }

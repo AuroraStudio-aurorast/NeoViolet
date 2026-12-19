@@ -122,8 +122,10 @@ func runRoot(_ *cobra.Command, args []string) error {
 			}()
 		}
 
-		// Start stdin listener for runtime track loading via pipe input
-		go neoviolet.StdinListener(p)
+		// Binary stdin and the line-oriented path listener must not share a pipe.
+		if filePath != "-" {
+			go neoviolet.StdinListener(p)
+		}
 
 		_, err := p.Run()
 		if err != nil {

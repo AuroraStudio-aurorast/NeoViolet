@@ -120,7 +120,7 @@ func (p *Player) closeStreamer() error {
 	p.processor = nil
 	p.isPaused = true
 	p.path = ""
-	return p.decodedSource.close()
+	return p.close()
 }
 
 // Play starts or resumes playback.
