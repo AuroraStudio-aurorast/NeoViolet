@@ -18,7 +18,6 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/engine"
-
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback/queue"
 )

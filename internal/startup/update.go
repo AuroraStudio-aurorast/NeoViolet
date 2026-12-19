@@ -4,7 +4,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
-
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ui"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ui/wizard"
 )

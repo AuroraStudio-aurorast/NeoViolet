@@ -20,7 +20,6 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/engine"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/fetch"
-
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
@@ -222,8 +221,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.syncVolume()
 	desktop := m.DesktopLyricsEnabled
 	model, cmd := updateDispatcher(m, msg)
-	if desktop != m.DesktopLyricsEnabled {
-		m.pushIPCState(false)
+	if m.host != nil && desktop != m.DesktopLyricsEnabled {
+		m.host.Publish(m.DesktopLyricsEnabled, false)
 	}
 	return model, cmd
 }

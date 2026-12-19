@@ -11,13 +11,12 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 )
 
-type ipcOpenRequest struct {
+type preferenceReceipt struct {
 	id      string
 	session uint64
 }
 
 func handleIPCEvent(m *Model, event ipc.Event) (tea.Model, tea.Cmd) {
-
 	switch event.Kind {
 	case "connected":
 		if m.ipcServer != nil && event.Session == m.ipcServer.Session() {

@@ -278,7 +278,7 @@ func TestIPCSeekPushesUpdatedSnapshotImmediately(t *testing.T) {
 	readIPC(t, decoder, "state", "")
 	mountPlayer(m, &mockPlayer{duration: time.Minute})
 	m.Audio.Duration = time.Minute
-	m.pushIPCState(true)
+	m.host.Publish(m.DesktopLyricsEnabled, true)
 	readIPC(t, decoder, "state", "")
 	requestIPC(t, m, conn, `{"type":"seek","request_id":"jump","position":15}`)
 	readIPC(t, decoder, "result", "jump")

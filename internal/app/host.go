@@ -17,6 +17,7 @@ import (
 // authenticated socket. No background worker accesses a frontend model.
 type Host struct {
 	driver  playback.Driver
+	mediaMu sync.Mutex
 	media   mediactl.Controller
 	mu      sync.Mutex
 	gui     publisher
@@ -143,11 +144,12 @@ func (h *Host) finish(status, message string) {
 
 // Observe processes ordered driver events independently of renderer progress.
 func (h *Host) Observe(r playback.Result) {
+	if r.Event == playback.Accepted || r.Event == playback.Loading && !r.Snapshot.HasTrack {
+		// Never call a platform API while holding the GUI session lock.
+		defer h.publishMedia()
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if !h.closed && h.media != nil && (r.Event == playback.Accepted || r.Event == playback.Loading && !r.Snapshot.HasTrack) {
-		h.media.Update(MediaState(display(h.driver.Snapshot())))
-	}
 	if h.closed || h.gui.server == nil {
 		return
 	}
@@ -167,44 +169,6 @@ func (h *Host) Observe(r playback.Result) {
 		}
 	}
 	h.gui.push(h.driver.Snapshot(), false)
-}
-
-// Media applies an OS command against the live track, including background rewind.
-func (h *Host) Media(input mediactl.Command) playback.Result {
-	cmd, ok := MediaCommand(input)
-	if !ok || (!h.driver.Snapshot().HasTrack && cmd.Kind != playback.Next && cmd.Kind != playback.Previous) {
-		return playback.Result{}
-	}
-	r := h.driver.Submit(cmd)
-	if cmd.Kind == playback.Seek || cmd.Kind == playback.SeekRelative {
-		h.publishMedia()
-	}
-	return r
-}
-
-// AttachMedia registers one controller. The host owns it even on startup failure.
-func (h *Host) AttachMedia(ctl mediactl.Controller) (<-chan mediactl.Command, error) {
-	commands, err := ctl.Start()
-	if err != nil {
-		_ = ctl.Close()
-		return nil, err
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.closed || h.media != nil {
-		_ = ctl.Close()
-		return nil, fmt.Errorf("media controls already attached or host closed")
-	}
-	h.media = ctl
-	return commands, nil
-}
-
-func (h *Host) publishMedia() {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if !h.closed && h.media != nil {
-		h.media.Update(MediaState(display(h.driver.Snapshot())))
-	}
 }
 
 // StartOutputs starts OS integration off the rendering thread and samples
@@ -233,36 +197,6 @@ func (h *Host) StartOutputs(factory func() (mediactl.Controller, error), gui boo
 	}
 }
 
-func (h *Host) runMedia(factory func() (mediactl.Controller, error)) {
-	ctl, err := factory()
-	if err != nil {
-		logger.Warn("mediactl: create failed", "err", err)
-		return
-	}
-	commands, err := h.AttachMedia(ctl)
-	if err != nil {
-		logger.Warn("mediactl: start failed", "err", err)
-		return
-	}
-	clock := time.NewTicker(50 * time.Millisecond)
-	defer clock.Stop()
-	for {
-		select {
-		case <-h.stop:
-			return
-		case c, ok := <-commands:
-			if !ok {
-				return
-			}
-			if r := h.Media(c); r.Err != nil {
-				logger.Warn("mediactl: command failed", "err", r.Err)
-			}
-		case <-clock.C:
-		}
-		h.publishMedia()
-	}
-}
-
 // Close joins the output workers and releases the driver exactly once.
 func (h *Host) Close() {
 	h.once.Do(func() {
@@ -274,10 +208,13 @@ func (h *Host) Close() {
 		h.mu.Unlock()
 		h.driver.Close()
 		h.workers.Wait()
+		h.mediaMu.Lock()
+		defer h.mediaMu.Unlock()
 		if h.media != nil {
 			if err := h.media.Close(); err != nil {
 				logger.Warn("mediactl: close failed", "err", err)
 			}
+			h.media = nil
 		}
 	})
 }

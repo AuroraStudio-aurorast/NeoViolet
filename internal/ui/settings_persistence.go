@@ -15,7 +15,7 @@ import (
 )
 
 type configSaveJob struct {
-	receipt       *ipcOpenRequest
+	receipt       *preferenceReceipt
 	preserveDraft bool
 	saveDraft     bool
 	write         *config.SaveJob

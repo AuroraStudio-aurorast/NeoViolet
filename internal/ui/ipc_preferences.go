@@ -64,7 +64,7 @@ func (m *Model) saveGUIPreference(message ipc.Message) (tea.Cmd, error) {
 		return nil, err
 	}
 	cmd := m.startConfigSave(candidate, map[string]bool{message.Key: true}, false)
-	m.configSave.receipt = &ipcOpenRequest{id: message.RequestID, session: m.ipcSession}
+	m.configSave.receipt = &preferenceReceipt{id: message.RequestID, session: m.ipcSession}
 	m.configSave.preserveDraft = true
 	return cmd, nil
 }
