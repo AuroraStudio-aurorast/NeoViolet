@@ -36,7 +36,7 @@ func Factory() (playback.PlayerFactory, error) {
 	}, nil
 }
 
-// player is owned first by the loading worker, then by the accepted UI track.
+// player is owned first by the loading worker, then by the playback session.
 type player struct {
 	executable string
 	args       []string

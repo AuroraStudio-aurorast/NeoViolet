@@ -53,6 +53,7 @@ func TestOpenSourceOwnership(t *testing.T) {
 			} else if err == nil || mode == "cancel" && !errors.Is(err, context.Canceled) {
 				t.Fatalf("open error = %v", err)
 			}
+			// #nosec G703 -- path belongs to the temporary media file created in this test.
 			if _, err = os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("temporary media retained: %v", err)
 			}

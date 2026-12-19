@@ -365,7 +365,7 @@ func (c *Controller) Complete(msg *Completion) Result {
 		if msg.Player == nil {
 			err = errors.New("missing prepared player")
 		} else {
-			err = c.Session.replace(msg.Player, c.Effects, load.replacement != nil)
+			err = c.replace(msg.Player, c.Effects, load.replacement != nil)
 		}
 	} else if msg.Player != nil {
 		_ = msg.Player.Close()
