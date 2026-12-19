@@ -68,6 +68,9 @@ type Lookup func(context.Context) (*lyrics.Data, error)
 // ErrMetadata indicates the provider lacks a usable artist or title.
 var ErrMetadata = errors.New("missing track metadata")
 
+// ErrClearCache identifies a failed explicit refresh.
+var ErrClearCache = errors.New("failed to clear lyrics cache")
+
 // Online returns a ready session hit or deferred provider work. Explicit
 // selection retries session misses. Only Refresh discards the disk record.
 func (s Resolver) Online(r Request) (*lyrics.Data, Lookup, error) {
@@ -99,10 +102,11 @@ func (s Resolver) Online(r Request) (*lyrics.Data, Lookup, error) {
 		err := ctx.Err()
 		if err == nil && r.Mode == Refresh {
 			if removeErr := fetch.RemoveCache(sig); removeErr != nil {
-				err = fmt.Errorf("clear lyrics cache: %w", removeErr)
+				err = fmt.Errorf("%w: %w", ErrClearCache, removeErr)
 			}
 		}
 		if err == nil {
+			opts.BypassDisk = r.Mode == Refresh
 			opts.Cache = fetch.NewCache()
 			data, err = s.Provider(ctx, r.Track, opts)
 			if ctx.Err() != nil {

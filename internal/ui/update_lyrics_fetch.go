@@ -92,6 +92,9 @@ func handleFetchLyricsResult(m *Model, msg FetchLyricsResultMsg) (tea.Model, tea
 	m.cancelLyrics = nil
 	if msg.Err != nil {
 		switch {
+		case errors.Is(msg.Err, engine.ErrClearCache):
+			m.Info.Visible = false
+			m.Error.Set(msg.Err.Error(), m.Config.Error.Duration)
 		case errors.Is(msg.Err, fetch.ErrOffline):
 			logger.Debug("lyrics fetch offline, skipped")
 		case errors.Is(msg.Err, fetch.ErrRateLimited):
@@ -129,6 +132,10 @@ func lyricSig(lines []ipc.LyricLineJSON, nextIdx int) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "%d|", len(lines))
 	for _, l := range lines {
+		// Repeated choruses can have identical text but different cue windows.
+		if l.Time != 0 || l.End != 0 {
+			fmt.Fprintf(&sb, "%g/%g:", l.Time, l.End)
+		}
 		fmt.Fprintf(&sb, "%s|", l.Text)
 	}
 	fmt.Fprintf(&sb, "next=%d", nextIdx)
@@ -137,9 +144,18 @@ func lyricSig(lines []ipc.LyricLineJSON, nextIdx int) string {
 
 // Desktop lyrics always include every voice regardless of the TUI filter.
 func lyricWindowJSON(data *lyrics.Data, timeline *lyrics.Timeline, elapsed time.Duration) []ipc.LyricLineJSON {
-	var out []ipc.LyricLineJSON
-	for _, i := range timeline.Context(elapsed, 2) {
+	indices := timeline.Context(elapsed, 2)
+	if len(indices) == 0 {
+		return nil
+	}
+	out := make([]ipc.LyricLineJSON, 0, len(indices))
+	for _, i := range indices {
 		line := data.Lines[i]
+		// Sparse payloads can omit the next distinct start that implicitly
+		// ends a voice. Supply that boundary from the full timeline.
+		if line.End <= line.Time {
+			line.End = timeline.ImplicitEnd(i)
+		}
 		prefix := ""
 		if timeline.LabelDue(i) {
 			prefix = agentPrefix(data, line)

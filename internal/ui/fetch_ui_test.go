@@ -290,3 +290,22 @@ func TestLyricsCancelBeforeWorkerStarts(t *testing.T) {
 		t.Fatal("canceled request affected playback")
 	}
 }
+
+func TestLyricsSparseDesktopWindowUsesOriginalBoundaries(t *testing.T) {
+	d := &lyrics.Data{Lines: []lyrics.LyricLine{
+		{Time: time.Second, End: 20 * time.Second, Text: "sustain"},
+		{Time: time.Second, Text: "short"},
+		{Time: 2 * time.Second, Text: "repeated"},
+		{Time: 3 * time.Second, Text: "repeated"},
+		{Time: 4 * time.Second, Text: "repeated"},
+	}}
+	got := buildLyricLinesJSON(d, 4*time.Second)
+	if len(got) != 3 || got[1].End != 2 {
+		t.Fatalf("implicit end lost: %+v", got)
+	}
+	a, b := got[2], got[2]
+	b.Time++
+	if lyricSig([]ipc.LyricLineJSON{a}, -1) == lyricSig([]ipc.LyricLineJSON{b}, -1) {
+		t.Fatal("identical text hid a timing change")
+	}
+}

@@ -173,7 +173,8 @@ func (t *Timeline) Context(elapsed time.Duration, radius int) []int {
 		}
 	}
 	next, prev := t.visit(elapsed, collect)
-	first, last := sort.SearchInts(t.starts, next), sort.SearchInts(t.starts, next)
+	first := sort.SearchInts(t.starts, next)
+	last := first
 	if len(groups) > 0 {
 		first, last = groups[0], groups[len(groups)-1]+1
 	} else if prev > 0 {
@@ -215,4 +216,13 @@ func (t *Timeline) LabelDue(i int) bool {
 		return t.all.LabelDue(i)
 	}
 	return t.labelDue[i]
+}
+
+// ImplicitEnd returns the next distinct cue start or zero for the last group.
+func (t *Timeline) ImplicitEnd(i int) time.Duration {
+	group := sort.SearchInts(t.starts, i+1)
+	if group == len(t.starts) {
+		return 0
+	}
+	return t.data.Lines[t.starts[group]].Time
 }
