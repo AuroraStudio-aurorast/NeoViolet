@@ -4,6 +4,7 @@ package playback
 
 import (
 	"context"
+	"errors"
 	"image"
 	"time"
 )
@@ -55,7 +56,13 @@ func (f PlayerFactory) Prepare(ctx context.Context, source Source, opts Options)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if f == nil {
+		return nil, errors.New("missing player factory")
+	}
 	p := f(opts)
+	if p == nil {
+		return nil, errors.New("factory returned no player")
+	}
 	var err error
 	if source.Data != nil {
 		err = p.OpenReaderContext(ctx, source.Path, source.Data)
