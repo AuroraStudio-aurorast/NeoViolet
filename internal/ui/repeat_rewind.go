@@ -16,10 +16,10 @@ type repeatPlayback struct {
 }
 
 func (m *Model) pendingRewind() *repeatPlayback {
-	if m.pendingLoad == nil {
+	if m.rewindLoad == nil {
 		return nil
 	}
-	return m.pendingLoad.rewind
+	return m.rewindLoad.rewind
 }
 
 func (m *Model) hasAudioTrack() bool {
@@ -27,37 +27,41 @@ func (m *Model) hasAudioTrack() bool {
 }
 
 type repeatRewoundMsg struct {
-	player     audio.AudioPlayer
-	load       *audioLoad
-	generation int
-	err        error
+	player audio.AudioPlayer
+	load   *audioLoad
+	err    error
+}
+
+// A replacement can load while the current track rewinds. Keep the rewind
+// alive until the replacement starts, unless switching immediately or exiting.
+func (m *Model) cancelRewind() {
+	m.rewindLoad.cancel()
+	m.rewindLoad = nil
 }
 
 // APE decoders may restart a subprocess when seeking. Give the load job
 // exclusive ownership so ticks, track switches and shutdown can keep running.
 func (m *Model) rewindInBackground() tea.Cmd {
-	m.pendingLoad.cancel()
 	player := m.Audio.Player
 	load := &audioLoad{player: player, rewind: &repeatPlayback{
 		path: player.Path(), cover: player.CoverImage(), play: true,
 	}}
-	m.pendingLoad = load
+	m.rewindLoad = load
 	m.Audio.Player = nil
 	m.Loading, m.switchingTrack, m.loadingTick = true, true, 0
 	m.loadGeneration++
-	generation := m.loadGeneration
 	return func() tea.Msg {
 		if !load.take() {
 			return nil
 		}
 		player.Pause()
 		err := player.Seek(0)
-		return load.deliver(repeatRewoundMsg{player: player, load: load, generation: generation, err: err})
+		return load.deliver(repeatRewoundMsg{player: player, load: load, err: err})
 	}
 }
 
 func (m *Model) finishRepeatRewind(msg repeatRewoundMsg) {
-	if m.exiting || m.pendingLoad != msg.load || m.loadGeneration != msg.generation {
+	if m.exiting || m.rewindLoad != msg.load {
 		msg.load.cancel()
 		return
 	}
@@ -65,7 +69,10 @@ func (m *Model) finishRepeatRewind(msg repeatRewoundMsg) {
 		return
 	}
 	play := msg.load.rewind.play
-	m.finishAudioLoad()
+	m.rewindLoad = nil
+	if m.pendingLoad == nil {
+		m.finishAudioLoad()
+	}
 	m.Audio.Player = msg.player
 	if msg.err != nil {
 		m.Error.Set(fmt.Sprintf("Repeat failed: %v", msg.err), 120)

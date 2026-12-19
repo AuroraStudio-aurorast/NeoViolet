@@ -290,6 +290,7 @@ func (m *Model) cleanup() {
 	m.flushVolumeSave()
 	m.flushDeferredVolume()
 	m.exiting = true
+	m.cancelRewind()
 	m.pendingLoad.cancel()
 	m.pendingLoad = nil
 	logger.Debug("Cleanup: closing player")

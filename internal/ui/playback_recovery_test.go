@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
@@ -100,5 +101,73 @@ func TestRepeatOnePauseDuringRewind(t *testing.T) {
 	_, _ = m.Update(rewind())
 	if m.Audio.Player != p || !p.seekCalled || p.IsPlaying() || p.playCalled || m.Loading {
 		t.Fatal("pause request did not carry through the rewind")
+	}
+}
+
+func TestRepeatOneKeepsRewindOnFailedSwitch(t *testing.T) {
+	for _, order := range []string{"rewind first", "failure first", "worker not started"} {
+		t.Run(order, func(t *testing.T) {
+			m := loadedModeQueue(t, config.PlaybackRepeatOne)
+			m.Config.TrackSwitchMode = config.TrackSwitchOnSuccess
+			id := m.session.current
+			p := &slowRewindPlayer{repeatingPlayer: repeatingPlayer{endedPlayer: endedPlayer{ended: true}}}
+			m.Audio.Player = p
+			rewind := m.advanceQueueAtEnd()
+			var result any
+			if order != "worker not started" {
+				result = rewind()
+			}
+			if m.stepQueue(1) == nil {
+				t.Fatal("could not request next track")
+			}
+			if order == "rewind first" {
+				m.Update(result)
+				if !m.Loading || m.pendingLoad == nil {
+					t.Fatal("rewind discarded the replacement")
+				}
+			}
+			m.Update(AudioLoadFailedMsg{Generation: m.loadGeneration, Message: "missing", Timer: 90})
+			if order == "worker not started" {
+				result = rewind()
+			}
+			if order != "rewind first" {
+				m.Update(result)
+			}
+			if p.closeCalled || m.Audio.Player != p || !p.IsPlaying() || m.Loading || m.session.current != id || !m.Error.Visible {
+				t.Fatal("failed switch lost the original track or hid the error")
+			}
+		})
+	}
+}
+
+func TestRepeatOneImmediateSwitchCancelsRewind(t *testing.T) {
+	m := loadedModeQueue(t, config.PlaybackRepeatOne)
+	m.Config.TrackSwitchMode = config.TrackSwitchImmediate
+	p := &slowRewindPlayer{repeatingPlayer: repeatingPlayer{endedPlayer: endedPlayer{ended: true}}}
+	m.Audio.Player = p
+	result := m.advanceQueueAtEnd()()
+	m.stepQueue(1)
+	m.Update(AudioLoadFailedMsg{Generation: m.loadGeneration, Message: "missing", Timer: 90})
+	m.Update(result)
+	if !p.closeCalled || p.playCalled || m.hasAudioTrack() || m.Loading {
+		t.Fatal("immediate switch restored the old player")
+	}
+}
+
+func TestRepeatOneKeepsPauseWhenReplacementFailsToStart(t *testing.T) {
+	m := loadedModeQueue(t, config.PlaybackRepeatOne)
+	m.Config.TrackSwitchMode = config.TrackSwitchOnSuccess
+	p := &slowRewindPlayer{repeatingPlayer: repeatingPlayer{endedPlayer: endedPlayer{ended: true}}}
+	m.Audio.Player = p
+	result := m.advanceQueueAtEnd()()
+	m.stepQueue(1)
+	if _, err := m.ipcRequest(ipc.Message{Type: "pause"}); err != nil {
+		t.Fatal(err)
+	}
+	candidate := &switchPlayer{playErr: errors.New("cannot start")}
+	m.Update(AudioLoadedMsg{Player: candidate, Path: m.queueIntent.track.Path, Generation: m.loadGeneration})
+	m.Update(result)
+	if !candidate.closeCalled || p.closeCalled || m.Audio.Player != p || p.IsPlaying() || m.Loading {
+		t.Fatal("failed playback did not restore the paused player")
 	}
 }

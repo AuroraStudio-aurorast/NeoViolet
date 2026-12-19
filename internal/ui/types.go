@@ -321,6 +321,7 @@ type Model struct {
 	loadGeneration   int
 	activeGeneration int
 	pendingLoad      *audioLoad
+	rewindLoad       *audioLoad
 	exiting          bool
 
 	// switchingTrack is true during a runtime track switch (stdin/:open).
