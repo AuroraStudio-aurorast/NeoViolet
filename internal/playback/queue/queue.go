@@ -186,7 +186,7 @@ func (q *Queue) Accept(intent *Intent, track library.Track, mode string) {
 			if track.Title != "" {
 				current.Title = track.Title
 			}
-			if track.Artist != "Unknown Artist" {
+			if track.Artist != "" {
 				current.Artist = track.Artist
 			}
 		} else {

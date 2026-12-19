@@ -38,8 +38,10 @@ type Controller struct {
 	closed                  bool
 }
 
+// Queue returns a detached copy of the queue and pending selection.
 func (c *Controller) Queue() (queue.Queue, *queue.Intent) { return c.List.Snapshot(), c.Intent.Clone() }
 
+// Snapshot projects current transport state without exposing the player.
 func (c *Controller) Snapshot() Snapshot {
 	s := Snapshot{Revision: c.revision, QueueRevision: c.queueRevision, SeekRevision: c.SeekRevision(), LoadID: c.LoadID, TrackID: c.TrackID,
 		Path: audiourl.Redact(c.track.Path), Title: c.track.Title, Artist: c.track.Artist, Album: c.track.Album, Mode: c.Mode,
@@ -57,11 +59,15 @@ func (c *Controller) result(event EventKind, err error) Result {
 	return Result{Snapshot: c.Snapshot(), Event: event, Err: err, Cursor: -1}
 }
 
+// Close cancels pending work and releases current playback.
 func (c *Controller) Close() {
 	if c.closed {
 		return
 	}
 	c.closed = true
+	c.List = queue.Queue{}
+	c.queueRevision++
+	c.revision++
 	c.Pending.Cancel()
 	c.rewind.Cancel()
 	c.Pending, c.rewind, c.Intent = nil, nil, nil
@@ -141,11 +147,12 @@ func (c *Controller) Submit(cmd Command) Result {
 			c.queueRevision++
 		}
 	case Play, Pause, Toggle, Stop:
-		if c.rewind != nil {
+		switch {
+		case c.rewind != nil:
 			c.resume = cmd.Kind == Play || cmd.Kind == Toggle && !c.resume
-		} else if cmd.Kind == Stop {
+		case cmd.Kind == Stop:
 			err = c.Rewind()
-		} else {
+		default:
 			err = c.SetPlaying(cmd.Kind == Play || cmd.Kind == Toggle && c.Player != nil && !c.Player.IsPlaying())
 		}
 	case Seek:

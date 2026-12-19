@@ -12,6 +12,7 @@ import (
 // Kind identifies an operation, independent of how it was requested.
 type Kind uint8
 
+// Playback operations.
 const (
 	Open Kind = iota + 1
 	Play
@@ -67,6 +68,7 @@ type Snapshot struct {
 // EventKind identifies a discrete transition. Progress is sampled via Snapshot.
 type EventKind uint8
 
+// Playback transitions.
 const (
 	Unchanged EventKind = iota
 	Loading

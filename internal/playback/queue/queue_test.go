@@ -47,7 +47,7 @@ func TestPendingReplacement(t *testing.T) {
 		t.Fatal("failed replacement changed playback")
 	}
 	i = q.Select(tracks, 0)
-	q.Accept(i, library.Track{Path: "a", Artist: "Unknown Artist", Album: "album", Duration: time.Minute}, Order)
+	q.Accept(i, library.Track{Path: "a", Artist: "", Album: "album", Duration: time.Minute}, Order)
 	i.Replacement[0].Track.Path = "changed"
 	want := tracks[0]
 	want.Album, want.Duration = "album", time.Minute
