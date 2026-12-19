@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/spf13/cobra"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/fetch"
@@ -36,6 +37,7 @@ Open a direct online audio URL with:
 }
 
 var (
+	flagBackend   string
 	flagVolume    int  // --vol: initial volume percentage (0–100)
 	flagSeek      int  // --seek: seek to position in seconds
 	flagXDGConfig bool // --xdg-config: use XDG standard config path
@@ -44,12 +46,22 @@ var (
 func init() {
 	rootCmd.CompletionOptions.DisableDefaultCmd = true
 	rootCmd.SetVersionTemplate("NeoViolet version {{.Version}}\n")
+	rootCmd.Flags().StringVar(&flagBackend, "backend", "", "override saved playback backend for this session (beep or mpv)")
 	rootCmd.Flags().IntVar(&flagVolume, "vol", 0, "initial volume (0-100, 0=default)")
 	rootCmd.Flags().IntVar(&flagSeek, "seek", 0, "seek to position in seconds at start")
 	rootCmd.Flags().BoolVar(&flagXDGConfig, "xdg-config", false, "store config at XDG standard path (~/.config/neoviolet/config.json)")
 }
 
-func runRoot(_ *cobra.Command, args []string) error {
+func runRoot(cmd *cobra.Command, args []string) error {
+	var override startup.BackendOverride
+	if cmd.Flags().Changed("backend") {
+		factory, err := backend.Factory(flagBackend)
+		if err != nil {
+			cmd.PrintErrln(err)
+			return err
+		}
+		override = startup.BackendOverride{Name: flagBackend, Factory: factory}
+	}
 	if err := logger.Init(); err != nil {
 		return err
 	}
@@ -94,7 +106,7 @@ func runRoot(_ *cobra.Command, args []string) error {
 			}
 		}()
 
-		model := startup.New(filePath, cfg, needsWizard, seekDuration, flagVolume)
+		model := startup.New(filePath, cfg, needsWizard, seekDuration, flagVolume, override)
 		if mediaCtlEnabled {
 			model.EnableMedia()
 		}

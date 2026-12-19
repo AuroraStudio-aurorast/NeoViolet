@@ -10,8 +10,8 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/app"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/synth"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
@@ -30,6 +30,7 @@ type settingsSaved struct {
 
 // Model owns startup phases; the engine owns playback after activation.
 type Model struct {
+	override              BackendOverride
 	server                *ipc.Server
 	session               uint64
 	phase, lastPhase      string
@@ -54,9 +55,15 @@ type Model struct {
 	closed                bool
 }
 
+// BackendOverride is an explicit CLI selection, independent of saved preferences.
+type BackendOverride struct {
+	Name    string
+	Factory playback.PlayerFactory
+}
+
 // New creates the IPC endpoint before setup, without creating a second input loop.
-func New(path string, cfg *config.Config, needsWizard bool, seek time.Duration, volume int) *Model {
-	m := &Model{path: path, cfg: cfg, seek: seek, volume: volume, width: 80, height: 24}
+func New(path string, cfg *config.Config, needsWizard bool, seek time.Duration, volume int, override BackendOverride) *Model {
+	m := &Model{override: override, path: path, cfg: cfg, seek: seek, volume: volume, width: 80, height: 24}
 	hint := os.Getenv("TERM_PROGRAM") == "neoviolet-gui"
 	if hint {
 		var err error
@@ -89,12 +96,29 @@ func (m *Model) activate(cfg *config.Config) {
 	if m.path == "" && m.deferredLoad != nil {
 		m.path = m.deferredLoad.Path
 	}
+	name, factory := m.override.Name, m.override.Factory
+	var warning error
+	if factory == nil {
+		name = cfg.PlaybackBackend
+		if name == "" {
+			name = "beep"
+		}
+		factory, warning = backend.Factory(name)
+		if warning != nil {
+			name = "beep"
+			factory, _ = backend.Factory(name)
+		}
+	}
 	engine := playback.NewEngine(&playback.Controller{
-		Factory: audio.NewBeepPlayer, Input: media.ReadStdin,
+		Backend: name, Resolve: backend.Factory, Factory: factory, Input: media.ReadStdin,
 		Session: playback.Session{Volume: cfg.DefaultVolume},
 	})
 	m.host = app.NewHost(engine)
 	m.player = ui.NewModel(m.path, cfg, m.server, m.host, m.seek)
+	if warning != nil {
+		logger.Warn("Saved playback backend unavailable; using beep", "err", warning)
+		m.player.Error.Set(warning.Error()+"; using beep for this session", 180)
+	}
 	m.player.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
 	if m.session != 0 {
 		m.player.Update(ipc.Event{Kind: "connected", Session: m.session})
