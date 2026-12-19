@@ -46,7 +46,7 @@ func handleAudioLoaded(m *Model, msg AudioLoadedMsg) (tea.Model, tea.Cmd) {
 		discardAudioLoaded(msg)
 		return m, nil
 	}
-	if msg.load != nil && !msg.load.take() {
+	if msg.load != nil && !msg.load.claimPlayer() {
 		return m, nil
 	}
 

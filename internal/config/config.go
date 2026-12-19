@@ -199,9 +199,7 @@ func (c *Config) Normalize() bool {
 	default:
 		c.TrackSwitchMode = TrackSwitchOnSuccess
 	}
-	switch c.PlaybackMode {
-	case PlaybackOrder, PlaybackRepeatOne, PlaybackShuffle:
-	default:
+	if !ValidPlaybackMode(c.PlaybackMode) {
 		c.PlaybackMode = PlaybackOrder
 	}
 

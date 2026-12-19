@@ -30,8 +30,8 @@ func updateDispatcher(m *Model, msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.applyFileBrowser(msg)
 	case configSavedMsg:
 		return m, m.finishSettingsSave(msg)
-	case volumeSavedMsg:
-		m.finishVolumeSave(msg)
+	case playbackSavedMsg:
+		m.finishPlaybackSave(msg)
 		return m, nil
 	case settingsLyricsMsg:
 		return m, m.applySettingsLyrics(msg)
@@ -98,7 +98,7 @@ const lyricPushInterval = 33 * time.Millisecond
 
 func handleTick(m *Model) (tea.Model, tea.Cmd) {
 	cmd := m.updatePlaybackState()
-	cmd = tea.Batch(cmd, m.syncAnim(), m.startVolumeSave(time.Now()))
+	cmd = tea.Batch(cmd, m.syncAnim(), m.startPlaybackSave(time.Now()))
 	m.Error.Tick()
 	m.Info.Tick()
 

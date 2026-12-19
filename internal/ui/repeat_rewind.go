@@ -51,7 +51,7 @@ func (m *Model) rewindInBackground() tea.Cmd {
 	m.Loading, m.switchingTrack, m.loadingTick = true, true, 0
 	m.loadGeneration++
 	return func() tea.Msg {
-		if !load.take() {
+		if !load.claimPlayer() {
 			return nil
 		}
 		player.Pause()
@@ -65,7 +65,7 @@ func (m *Model) finishRepeatRewind(msg repeatRewoundMsg) {
 		msg.load.cancel()
 		return
 	}
-	if !msg.load.take() {
+	if !msg.load.claimPlayer() {
 		return
 	}
 	play := msg.load.rewind.play

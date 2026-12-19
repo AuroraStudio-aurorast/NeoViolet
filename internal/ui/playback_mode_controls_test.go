@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -82,8 +83,24 @@ func TestPlaybackModeCommandQueriesValidatesAndCompletes(t *testing.T) {
 	}
 	ctx := completionContextAt("mode ", len("mode "))
 	candidates := candidatesFor(ctx)
-	if len(candidates) != 3 {
-		t.Fatalf("mode completion has %d choices, want 3", len(candidates))
+	want := []string{config.PlaybackOrder, config.PlaybackRepeatOne, config.PlaybackShuffle}
+	if len(candidates) != len(want) {
+		t.Fatalf("mode completions = %v, want %v", candidates, want)
+	}
+	for i, mode := range want {
+		if candidates[i].Value != mode || candidates[i].Desc == "" {
+			t.Errorf("completion %d = %+v, want %s with description", i, candidates[i], mode)
+		}
+	}
+	index := settingIndex(m, "Playback mode")
+	if index < 0 {
+		t.Fatal("missing playback mode setting")
+	}
+	if got := m.pages.settings[index].options; !slices.Equal(got, want) {
+		t.Errorf("setting options = %v, want %v", got, want)
+	}
+	if spec, _ := commandLookup("mode"); spec.Args != "["+strings.Join(want, "|")+"]" {
+		t.Errorf("mode help = %q", spec.Args)
 	}
 }
 
@@ -115,14 +132,14 @@ func TestPlaybackModeRuntimeSavePreservesDraftAndLatestVolume(t *testing.T) {
 	editRealSetting(t, m, "Seek step", "21")
 	modeCommand(t, m, "mode shuffle")
 	m.setVolume(.7)
-	first := m.startVolumeSave(time.Now().Add(time.Second))
+	first := m.startPlaybackSave(time.Now().Add(time.Second))
 	if first == nil {
 		t.Fatal("mode/volume changes did not schedule persistence")
 	}
 	modeCommand(t, m, "mode repeat_one")
 	m.setVolume(.8)
 	_, _ = m.Update(first())
-	second := m.startVolumeSave(time.Now().Add(time.Second))
+	second := m.startPlaybackSave(time.Now().Add(time.Second))
 	if second == nil {
 		t.Fatal("changes during persistence did not schedule a followup")
 	}
@@ -145,7 +162,7 @@ func TestPlaybackModeNewerThanSettingsSnapshotWins(t *testing.T) {
 	if m.Config.PlaybackMode != config.PlaybackShuffle {
 		t.Fatal("stale settings snapshot reverted a newer runtime mode")
 	}
-	cmd := m.startVolumeSave(time.Now().Add(time.Second))
+	cmd := m.startPlaybackSave(time.Now().Add(time.Second))
 	if cmd == nil {
 		t.Fatal("newer mode did not receive a deferred write")
 	}
@@ -203,12 +220,12 @@ func TestPlaybackModeFailedSaveRetainsModeUntilShutdownRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	modeCommand(t, m, "mode shuffle")
-	cmd := m.startVolumeSave(time.Now().Add(time.Second))
+	cmd := m.startPlaybackSave(time.Now().Add(time.Second))
 	if cmd == nil {
 		t.Fatal("mode change was not scheduled for persistence")
 	}
 	_, _ = m.Update(cmd())
-	if !m.Error.Visible || m.Config.PlaybackMode != config.PlaybackShuffle || m.startVolumeSave(time.Now().Add(time.Hour)) != nil {
+	if !m.Error.Visible || m.Config.PlaybackMode != config.PlaybackShuffle || m.startPlaybackSave(time.Now().Add(time.Hour)) != nil {
 		t.Fatal("failed mode save rolled back playback or retried on every tick")
 	}
 	if err := os.Remove(obstacle); err != nil {
@@ -224,7 +241,7 @@ func TestPlaybackModeFailedSaveRetainsModeUntilShutdownRetry(t *testing.T) {
 func TestPlaybackModeSettingsSaveJoinsEarlierRuntimeWriter(t *testing.T) {
 	m := wiredSettingsModel(t)
 	modeCommand(t, m, "mode shuffle")
-	runtime := m.startVolumeSave(time.Now().Add(time.Second))
+	runtime := m.startPlaybackSave(time.Now().Add(time.Second))
 	editRealSetting(t, m, "Seek step", "21")
 	settings := m.saveSettings(false)
 	completeSettingsCmd(t, m, settings)

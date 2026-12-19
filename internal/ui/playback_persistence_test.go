@@ -12,30 +12,30 @@ import (
 func TestVolumeSaveDebouncesAndKeepsChangesDuringWrite(t *testing.T) {
 	m := wiredSettingsModel(t)
 	m.setVolume(.7)
-	due := m.volumeSaveDue
-	if m.startVolumeSave(due.Add(-time.Nanosecond)) != nil {
+	due := m.playbackSaveDue
+	if m.startPlaybackSave(due.Add(-time.Nanosecond)) != nil {
 		t.Fatal("volume was saved before the quiet period")
 	}
-	first := m.startVolumeSave(due)
+	first := m.startPlaybackSave(due)
 	if first == nil || config.Exists() {
 		t.Fatal("scheduling did not defer disk I/O to the command")
 	}
 	m.setVolume(.8)
-	if m.startVolumeSave(m.volumeSaveDue) != nil {
+	if m.startPlaybackSave(m.playbackSaveDue) != nil {
 		t.Fatal("started another writer while the first was pending")
 	}
 	_, _ = m.Update(first())
 	disk, err := config.Load()
-	if err != nil || disk.DefaultVolume != .7 || m.Audio.Volume != .8 || !m.volumeSavePending {
+	if err != nil || disk.DefaultVolume != .7 || m.Audio.Volume != .8 || !m.playbackSavePending {
 		t.Fatal("old snapshot overwrote current playback or lost its followup")
 	}
-	second := m.startVolumeSave(m.volumeSaveDue)
+	second := m.startPlaybackSave(m.playbackSaveDue)
 	if second == nil {
 		t.Fatal("latest volume had no followup write")
 	}
 	_, _ = m.Update(second())
 	disk, err = config.Load()
-	if err != nil || disk.DefaultVolume != .8 || m.volumeSavePending {
+	if err != nil || disk.DefaultVolume != .8 || m.playbackSavePending {
 		t.Fatal("latest volume did not reach disk")
 	}
 }
@@ -51,22 +51,22 @@ func TestVolumeSaveFailureWaitsForChangeAndPreservesValue(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.setVolume(.7)
-	cmd := m.startVolumeSave(m.volumeSaveDue)
+	cmd := m.startPlaybackSave(m.playbackSaveDue)
 	_, _ = m.Update(cmd())
-	if !m.Error.Visible || !m.volumeSavePending || m.Audio.Volume != .7 || m.startVolumeSave(time.Now().Add(time.Hour)) != nil {
+	if !m.Error.Visible || !m.playbackSavePending || m.Audio.Volume != .7 || m.startPlaybackSave(time.Now().Add(time.Hour)) != nil {
 		t.Fatal("failed writer lost the volume or retried on every tick")
 	}
 	if err := os.Remove(obstacle); err != nil {
 		t.Fatal(err)
 	}
 	m.setVolume(.8)
-	cmd = m.startVolumeSave(m.volumeSaveDue)
+	cmd = m.startPlaybackSave(m.playbackSaveDue)
 	if cmd == nil {
 		t.Fatal("new volume did not rearm persistence")
 	}
 	_, _ = m.Update(cmd())
 	disk, err := config.Load()
-	if err != nil || disk.DefaultVolume != .8 || m.volumeSavePending {
+	if err != nil || disk.DefaultVolume != .8 || m.playbackSavePending {
 		t.Fatal("rearmed writer did not save the latest value")
 	}
 }
@@ -74,15 +74,15 @@ func TestVolumeSaveFailureWaitsForChangeAndPreservesValue(t *testing.T) {
 func TestVolumeTickSchedulesWriterAndShutdownFinishesItOnce(t *testing.T) {
 	m := wiredSettingsModel(t)
 	m.setVolume(.7)
-	m.volumeSaveDue = time.Now().Add(-time.Second)
+	m.playbackSaveDue = time.Now().Add(-time.Second)
 	_, _ = m.Update(TickMsg{})
-	job := m.volumeSave
+	job := m.playbackSave
 	if job == nil || config.Exists() {
 		t.Fatal("tick did not schedule an asynchronous volume write")
 	}
 	m.Close()
 	disk, err := config.Load()
-	if err != nil || disk.DefaultVolume != .7 || m.volumeSave != nil {
+	if err != nil || disk.DefaultVolume != .7 || m.playbackSave != nil {
 		t.Fatal("shutdown did not finish the unstarted volume command")
 	}
 	disk.DefaultVolume = .9
@@ -91,7 +91,7 @@ func TestVolumeTickSchedulesWriterAndShutdownFinishesItOnce(t *testing.T) {
 	}
 	_, _ = m.Update(job.run())
 	disk, err = config.Load()
-	if err != nil || disk.DefaultVolume != .9 || m.volumeSave != nil {
+	if err != nil || disk.DefaultVolume != .9 || m.playbackSave != nil {
 		t.Fatal("late volume command rewrote newer settings")
 	}
 }
@@ -99,13 +99,13 @@ func TestVolumeTickSchedulesWriterAndShutdownFinishesItOnce(t *testing.T) {
 func TestVolumeNoOpDoesNotScheduleOrDelaySave(t *testing.T) {
 	m := wiredSettingsModel(t)
 	m.setVolume(.4)
-	if m.volumeSavePending || m.startVolumeSave(time.Now().Add(time.Hour)) != nil {
+	if m.playbackSavePending || m.startPlaybackSave(time.Now().Add(time.Hour)) != nil {
 		t.Fatal("no-op volume scheduled a save")
 	}
 	m.setVolume(.7)
-	due := m.volumeSaveDue
+	due := m.playbackSaveDue
 	m.setVolume(.7)
-	if !m.volumeSaveDue.Equal(due) {
+	if !m.playbackSaveDue.Equal(due) {
 		t.Fatal("no-op volume postponed pending persistence")
 	}
 	m.Close()
@@ -114,7 +114,7 @@ func TestVolumeNoOpDoesNotScheduleOrDelaySave(t *testing.T) {
 func TestSettingsSaveDoesNotRunPendingVolumeWriterInUpdate(t *testing.T) {
 	m := wiredSettingsModel(t)
 	m.setVolume(.7)
-	volume := m.startVolumeSave(time.Now().Add(time.Second))
+	volume := m.startPlaybackSave(time.Now().Add(time.Second))
 	if volume == nil {
 		t.Fatal("volume writer was not scheduled")
 	}
@@ -126,7 +126,7 @@ func TestSettingsSaveDoesNotRunPendingVolumeWriterInUpdate(t *testing.T) {
 	completeSettingsCmd(t, m, settings)
 	_, _ = m.Update(volume())
 	disk, err := config.Load()
-	if err != nil || disk.SeekStep != 21 || disk.DefaultVolume != .7 || m.volumeSave != nil {
+	if err != nil || disk.SeekStep != 21 || disk.DefaultVolume != .7 || m.playbackSave != nil {
 		t.Fatalf("late volume writer reverted explicit settings: %+v %v", disk, err)
 	}
 }
@@ -139,7 +139,7 @@ func TestSettingsSaveFailureKeepsPendingRememberedVolume(t *testing.T) {
 	m.pages.changed["library.roots"] = true
 	m.pages.draft.Library.Roots = []string{filepath.Join(t.TempDir(), "missing")}
 	completeSettingsCmd(t, m, m.saveSettings(false))
-	if !m.volumeSavePending {
+	if !m.playbackSavePending {
 		t.Fatal("failed explicit save lost a pending volume write")
 	}
 	m.Close()
@@ -159,7 +159,7 @@ func TestSettingsCompletionDefersFollowupVolumeWrite(t *testing.T) {
 	if err != nil || disk.DefaultVolume != .4 || m.Audio.Volume != .7 || m.Config.DefaultVolume != .7 {
 		t.Fatalf("completion wrote synchronously or lost current volume: disk=%+v live=%v err=%v", disk, m.Audio.Volume, err)
 	}
-	cmd := m.startVolumeSave(time.Now().Add(time.Second))
+	cmd := m.startPlaybackSave(time.Now().Add(time.Second))
 	if cmd == nil {
 		t.Fatal("latest volume did not schedule a followup writer")
 	}
@@ -234,6 +234,6 @@ func BenchmarkVolumeBurstWithPersistence(b *testing.B) {
 			m.setVolume(float64(30+i%10) / 100)
 		}
 		// Include the final write/sync as well as input processing in this metric.
-		m.flushDeferredVolume()
+		m.flushDeferredPlaybackPreferences()
 	}
 }

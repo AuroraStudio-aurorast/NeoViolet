@@ -2,11 +2,14 @@ package ui
 
 import (
 	"fmt"
-	"time"
+	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 )
+
+var playbackModeArgs = "[" + strings.Join(config.PlaybackModes(), "|") + "]"
 
 func playbackModeLabel(mode string) string {
 	switch mode {
@@ -20,12 +23,10 @@ func playbackModeLabel(mode string) string {
 }
 
 func (m *Model) playbackMode() string {
-	switch m.Config.PlaybackMode {
-	case config.PlaybackRepeatOne, config.PlaybackShuffle:
+	if config.ValidPlaybackMode(m.Config.PlaybackMode) {
 		return m.Config.PlaybackMode
-	default:
-		return config.PlaybackOrder
 	}
+	return config.PlaybackOrder
 }
 
 func (m *Model) setPlaybackMode(mode string) {
@@ -37,8 +38,7 @@ func (m *Model) setPlaybackMode(mode string) {
 		if changed {
 			m.resetShuffle()
 		}
-		m.volumeSavePending = true
-		m.volumeSaveDue = time.Now().Add(volumeSaveDelay)
+		m.schedulePlaybackSave()
 	}
 	if p := m.pages; p != nil {
 		p.baseline.PlaybackMode = mode
@@ -73,14 +73,9 @@ func (m *Model) resetShuffle() {
 }
 
 func (m *Model) cyclePlaybackMode() {
-	mode := config.PlaybackOrder
-	switch m.playbackMode() {
-	case config.PlaybackOrder:
-		mode = config.PlaybackRepeatOne
-	case config.PlaybackRepeatOne:
-		mode = config.PlaybackShuffle
-	}
-	m.setPlaybackMode(mode)
+	modes := config.PlaybackModes()
+	current := slices.Index(modes, m.playbackMode())
+	m.setPlaybackMode(modes[(current+1)%len(modes)])
 }
 
 func runMode(m *Model, inv invocation) (tea.Model, tea.Cmd) {
@@ -88,14 +83,11 @@ func runMode(m *Model, inv invocation) (tea.Model, tea.Cmd) {
 		m.Info.Set("Playback mode: "+playbackModeLabel(m.playbackMode()), 90)
 		return m, nil
 	}
-	if len(inv.Parts) == 2 {
-		switch inv.Parts[1] {
-		case config.PlaybackOrder, config.PlaybackRepeatOne, config.PlaybackShuffle:
-			m.setPlaybackMode(inv.Parts[1])
-			return m, nil
-		}
+	if len(inv.Parts) == 2 && config.ValidPlaybackMode(inv.Parts[1]) {
+		m.setPlaybackMode(inv.Parts[1])
+		return m, nil
 	}
-	m.Error.Set("Usage: mode [order|repeat_one|shuffle]", m.Config.Error.Duration)
+	m.Error.Set("Usage: mode "+playbackModeArgs, m.Config.Error.Duration)
 	return m, nil
 }
 

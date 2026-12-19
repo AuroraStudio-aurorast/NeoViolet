@@ -282,9 +282,9 @@ type Model struct {
 	volumeRevision           uint64
 	modeRevision             uint64
 	settingsLyricsRevision   uint64
-	volumeSavePending        bool
-	volumeSaveDue            time.Time
-	volumeSave               *volumeSaveJob
+	playbackSavePending      bool
+	playbackSaveDue          time.Time
+	playbackSave             *playbackSaveJob
 	pages                    *pageState
 	Audio                    *AudioState
 	UI                       *State

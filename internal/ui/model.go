@@ -287,8 +287,8 @@ func (m *Model) cleanup() {
 	}
 	m.flushPlaylistSave()
 	m.flushSettingsSave()
-	m.flushVolumeSave()
-	m.flushDeferredVolume()
+	m.flushPlaybackSave()
+	m.flushDeferredPlaybackPreferences()
 	m.exiting = true
 	m.cancelRewind()
 	m.pendingLoad.cancel()
