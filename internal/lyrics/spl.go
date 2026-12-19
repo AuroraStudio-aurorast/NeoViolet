@@ -23,7 +23,7 @@ var splStampRe = regexp.MustCompile("^" + splStampFields + "$")
 var splMarkerRe = regexp.MustCompile(`\[` + splStampFields + `\]|<` + splStampFields + `>`)
 
 func init() {
-	RegisterParser("spl", &splParser{})
+	RegisterParser(FormatDescriptor{Name: "spl", DisplayName: "Salt Player Lyrics", Source: Sidecar, Extensions: []string{".spl"}, LyricParser: &splParser{}})
 }
 
 // splParser parses Salt Player Lyrics (SPL), the reading-friendly format Salt
@@ -36,11 +36,6 @@ func init() {
 // the lines that share one into translation parts. The cost is a known gap: SPL
 // content stored under ".lrc" still reads as LRC.
 type splParser struct{}
-
-// FindSidecar looks for ".spl" only, since lrcParser owns ".lrc".
-func (p *splParser) FindSidecar(audioPath string) string {
-	return findSidecarWithExt(audioPath, ".spl")
-}
 
 // Parse reads an SPL file: "[stamp]text" lines, adjacent leading stamps repeating
 // one text, a stamp inside the text starting the word after it, and a stamp with no

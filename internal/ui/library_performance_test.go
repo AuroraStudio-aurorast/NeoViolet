@@ -6,23 +6,23 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/app/collection"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
 )
 
 func TestLibraryProgressInstallsRowsBeforeCompletionAndRejectsStaleGeneration(t *testing.T) {
 	m := wiredSettingsModel(t)
-	m.scanGeneration = 2
+	old := m.scanner.Rescan([]string{t.TempDir()}, true)
+	scan := m.scanner.Rescan([]string{t.TempDir()}, true)
+	defer m.scanner.Cancel()
 	m.scanning = true
 	tracks := []library.Track{{Path: "/music/a.wav", Title: "A"}}
-	_, _ = m.Update(libraryProgressMsg{event: libraryScanEvent{generation: 1, tracks: tracks}})
+	_, _ = m.Update(libraryProgressMsg{scan: old, event: collection.ScanEvent{Tracks: tracks}})
 	if len(m.libraryTracks) != 0 {
 		t.Fatal("stale partial snapshot installed")
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	events := make(chan libraryScanEvent)
-	_, cmd := m.Update(libraryProgressMsg{event: libraryScanEvent{generation: 2, tracks: tracks}, ctx: ctx, events: events})
+	_, cmd := m.Update(libraryProgressMsg{scan: scan, event: collection.ScanEvent{Tracks: tracks}})
 	if len(m.libraryTracks) != 1 || !m.scanning || cmd == nil {
 		t.Fatal("partial snapshot not available during scan")
 	}
@@ -66,9 +66,7 @@ func TestLibraryRescanUsesRebuildableDiskCache(t *testing.T) {
 	if len(m.libraryTracks) != 1 || len(m.scanIssues) != 1 {
 		t.Fatal("corrupt cache not rebuilt from source")
 	}
-	if m.scanCancel != nil {
-		m.scanCancel()
-	}
+	m.scanner.Cancel()
 }
 func TestLibraryEmptyFilterReusesVisibleCapacityAndPreservesSelection(t *testing.T) {
 	m := queueFixture(t)
@@ -121,14 +119,12 @@ func TestLibraryRescanRetainsFilteredSelectionUntilFinalSnapshot(t *testing.T) {
 	m.pages.cursors[0] = 1
 	cmd := m.rescanLibrary()
 	msg := cmd()
-	if partial, ok := msg.(libraryProgressMsg); ok && partial.event.tracks != nil {
+	if partial, ok := msg.(libraryProgressMsg); ok && partial.event.Tracks != nil {
 		t.Fatal("rescan published placeholders over filtered results")
 	}
 	_, _ = m.Update(msg)
 	if len(m.pages.visible) != 2 || m.pages.cursors[0] != 1 {
 		t.Fatal("rescan progress lost filtered selection")
 	}
-	if m.scanCancel != nil {
-		m.scanCancel()
-	}
+	m.scanner.Cancel()
 }

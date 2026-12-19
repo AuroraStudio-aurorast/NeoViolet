@@ -3,12 +3,10 @@ package audio
 import (
 	"math"
 
-	"github.com/gopxl/beep/v2/speaker"
-
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 )
 
-func (p *Player) applyLinearVolumeLocked() {
+func (p *localOutput) applyLinearVolumeLocked() {
 	if p.volume == nil {
 		return
 	}
@@ -37,9 +35,9 @@ func (p *Player) SetVolume(vol float64) {
 	p.linearVolume = vol
 
 	logger.Debug("Volume set", "volume", vol)
-	speaker.Lock()
+	localSpeaker.lock()
 	p.applyLinearVolumeLocked()
-	speaker.Unlock()
+	localSpeaker.unlock()
 }
 
 // Volume returns the current linear playback volume in the range [0, 1].

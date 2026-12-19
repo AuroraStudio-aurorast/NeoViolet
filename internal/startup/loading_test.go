@@ -1,6 +1,7 @@
 package startup
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ui"
 )
 
@@ -76,7 +78,9 @@ func TestGUIInitialLoadingCentersTheOriginalSweepAfterHandshake(t *testing.T) {
 			if first == later || ansi.Strip(first) != ansi.Strip(later) {
 				t.Fatal("centering changed or froze the original foreground sweep")
 			}
-			m.Update(ui.AudioLoadFailedMsg{Generation: 0, Message: "decode failed", Timer: 30})
+			snapshot := m.Player().Audio.Snapshot
+			snapshot.Loading = false
+			m.Update(playback.Result{Snapshot: snapshot, Event: playback.Failed, Err: errors.New("decode failed")})
 			if m.phase != "ready" || strings.Contains(ansi.Strip(m.View().Content), "Loading audio") {
 				t.Fatal("failed loading did not restore the main player")
 			}

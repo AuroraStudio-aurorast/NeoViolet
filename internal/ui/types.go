@@ -2,24 +2,24 @@
 package ui
 
 import (
-	"context"
 	"time"
 
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/progress"
 	"charm.land/bubbles/v2/textinput"
-	tea "charm.land/bubbletea/v2"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/accent"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/anim"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/app"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/app/collection"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/fetch"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/mediactl"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/engine"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback/queue"
 )
 
 // Mode represents the current input mode
@@ -57,21 +57,6 @@ type (
 		Timer   int
 	}
 
-	// AudioLoadFailedMsg ends only the matching audio load, including startup.
-	AudioLoadFailedMsg struct {
-		Message    string
-		Timer      int
-		Generation int
-	}
-
-	// AudioLoadedMsg signals that a track finished loading.
-	AudioLoadedMsg struct {
-		Player     audio.AudioPlayer
-		Path       string
-		Generation int // matches Model.loadGeneration; stale messages are ignored
-		load       *audioLoad
-	}
-
 	// VolumeMsg carries a volume level and change delta.
 	VolumeMsg struct {
 		Level float64
@@ -88,27 +73,6 @@ type (
 	AccentApplyMsg struct {
 		Accent     *accent.Accent
 		Generation int // identifies the accepted track, not an in-flight load
-	}
-
-	// FetchLyricsResultMsg carries the outcome of an async online lyric fetch.
-	FetchLyricsResultMsg struct {
-		Revision uint64
-		Data     *lyrics.Data
-		Err      error
-		Sig      string // normalized track signature; stale results are dropped
-	}
-
-	// MediaCtlMsg carries an OS media-control command.
-	MediaCtlMsg struct {
-		Command mediactl.Command
-	}
-
-	// MediaCtlReadyMsg is sent once after the Bubble Tea program starts
-	// to lazily initialize the OS media controller. Deferring init avoids
-	// AppKit-related issues when the first-run wizard runs before the main
-	// program on macOS.
-	MediaCtlReadyMsg struct {
-		Controller mediactl.Controller
 	}
 
 	// LoadTrackMsg requests loading a new audio track at runtime.
@@ -159,17 +123,11 @@ func (k KeyMap) FullHelp() [][]key.Binding {
 
 // AudioState holds the audio playback state and lyric display state.
 type AudioState struct {
-	seekRevision      uint64
-	playbackRevision  uint64
-	Player            audio.AudioPlayer
-	CurrentSong       string
-	Artist            string
-	Album             string
-	Progress          float64
-	Volume            float64
-	Duration          time.Duration
-	Elapsed           time.Duration
-	IsPlaying         bool
+	playback.Snapshot
+	AgentFilter string
+	timeline    *lyrics.Timeline
+	CurrentSong string
+
 	ShowLyrics        bool
 	Lyrics            *lyrics.Data
 	LyricIndex        int
@@ -264,44 +222,34 @@ func (e *MessageState) Tick() {
 
 // Model represents the main application state
 type Model struct {
-	playlists                playlistState
-	session                  sessionQueue
-	queueSequence            uint64
-	queueIntent              *queueLoadIntent
-	queueEnded               bool
-	queueEndSeekRevision     uint64
-	queueEndPlaybackRevision uint64
-	libraryTracks            []library.Track
-	librarySearch            []string // Lowercase metadata, rebuilt with each library snapshot.
-	scanGeneration           uint64
-	scanCancel               context.CancelFunc
-	scanDone, scanTotal      int
-	scanning                 bool
-	scanIssues               []string
-	configSave               *configSaveJob
-	volumeRevision           uint64
-	modeRevision             uint64
-	settingsLyricsRevision   uint64
-	playbackSavePending      bool
-	playbackSaveDue          time.Time
-	playbackSave             *playbackSaveJob
-	pages                    *pageState
-	Audio                    *AudioState
-	UI                       *State
-	Components               *ComponentState
-	Error                    *MessageState
-	Info                     *MessageState
-	Config                   *config.Config
-	Icons                    IconSet
-	Accent                   *accent.Accent
-	QuitConfirm              bool
-	ExitCode                 int
-	Loading                  bool
-	loadingTick              int
-	pendingPath              string
-	pendingSeek              time.Duration
-	CommandHistory           []string
-	historyIndex             int
+	playlists           playlistState
+	session             queue.Queue
+	queueIntent         *queue.Intent
+	libraryTracks       []library.Track
+	librarySearch       []string // Lowercase metadata, rebuilt with each library snapshot.
+	scanner             collection.Scanner
+	scanDone, scanTotal int
+	scanning            bool
+	scanIssues          []string
+	configSave          *configSaveJob
+	preferences         config.SaveCoordinator
+	pages               *pageState
+	Audio               *AudioState
+	UI                  *State
+	Components          *ComponentState
+	Error               *MessageState
+	Info                *MessageState
+	Config              *config.Config
+	Icons               IconSet
+	Accent              *accent.Accent
+	QuitConfirm         bool
+	ExitCode            int
+	Loading             bool
+	loadingTick         int
+	pendingPath         string
+	pendingSeek         time.Duration
+	CommandHistory      []string
+	historyIndex        int
 
 	// Completion state for the command line. completionIndex is -1 while
 	// nothing is selected: the candidate list is shown passively, so <enter>
@@ -315,14 +263,10 @@ type Model struct {
 	// back to the config priority order.
 	preferredLyricFormat string
 
-	// loadGeneration is incremented each time a new track load is initiated.
-	// AudioLoadedMsg and AudioLoadFailedMsg with a mismatched generation are ignored,
-	// preventing stale load results from corrupting state on rapid switches.
-	loadGeneration   int
-	activeGeneration int
-	pendingLoad      *audioLoad
-	rewindLoad       *audioLoad
-	exiting          bool
+	host                             *app.Host
+	events                           *playback.Subscription
+	loadGeneration, activeGeneration int
+	exiting                          bool
 
 	// switchingTrack is true during a runtime track switch (stdin/:open).
 	// When set, the view stays on the main UI and shows a loading indicator
@@ -335,7 +279,7 @@ type Model struct {
 
 	// ipcServer handles bidirectional communication with the GUI wrapper
 	// via authenticated loopback TCP. nil when unavailable.
-	ipcManaged bool
+
 	ipcServer  *ipc.Server
 	ipcSession uint64
 	guiHosted  bool
@@ -343,35 +287,20 @@ type Model struct {
 	ipcPreferences         bool
 	ipcPreferencesFeedback bool
 	ipcPreferencesPending  uint64
-	ipcPreferencesRevision uint64
 	ipcAudioPicker         bool
 	ipcSettingsPicker      bool
 	ipcPicker              *nativePicker
 	ipcPickerID            string
 	ipcPickerSequence      uint64
-	ipcPendingOpen         *ipcOpenRequest
-	ipcLastState           ipc.PlaybackState
-	ipcLastPush            time.Time
-	ipcRevision            uint64
-
-	ipcLastSeekRevision uint64
-
 	// DesktopLyricsEnabled controls whether the TUI streams lyric data
 	// to the GUI for the desktop lyrics overlay window.
 	DesktopLyricsEnabled bool
 
-	// fetchCache and fetchRateLimit back online lyric fetching. They are
-	// session-scoped and shared between auto-fetch and :lrc switch online.
-	fetchCache     *fetch.Cache
-	fetchRateLimit *fetch.RateLimit
+	lyricSession engine.Session
 
 	// LyricsFetching is true while an online fetch for the current track is
 	// in flight, so the footer can show a fetching indicator.
 	LyricsFetching bool
-
-	// fetchCmd holds the pending online lyric fetch command until the end of
-	// handleAudioLoaded, where it is batched with other startup commands.
-	fetchCmd tea.Cmd
 
 	// panelMode is the runtime panel mode (auto|on|off). It starts from the
 	// config default and is changed by ":lrc panel"; it is never persisted.
@@ -386,6 +315,4 @@ type Model struct {
 	// name rather than following a track change. It decides whether a track with
 	// no animation is reported as a failure or as an answer.
 	animRequested bool
-
-	MediaCtl mediactl.Controller
 }

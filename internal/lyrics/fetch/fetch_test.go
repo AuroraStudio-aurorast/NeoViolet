@@ -229,3 +229,28 @@ func TestFetchLyricsOfflineNoCache(t *testing.T) {
 		t.Error("offline result cached as negative")
 	}
 }
+
+func TestFetchRepairsMalformedPositiveAndBypassesDiskOnRefresh(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(trackJSON(2, "Artist", 219, shelterLyrics)))
+	}))
+	defer srv.Close()
+	opts := fetchOpts(t, srv.URL, NewCache())
+	meta := TrackMeta{Title: "Shelter", Artist: "Artist", Duration: 219}
+	cf := sampleCacheFile(Sign(meta.Title, meta.Artist, "", meta.Duration))
+	cf.Provider = srv.URL
+	for _, refresh := range []bool{false, true} {
+		if refresh {
+			cf.SyncedLyrics = shelterLyrics
+		}
+		if err := Save(cf); err != nil {
+			t.Fatal(err)
+		}
+		opts.BypassDisk = refresh
+		data, err := Lyrics(context.Background(), meta, opts)
+		if err != nil || data.Path != "lrclib://2" || data.Origin.Format != "lrc" || data.Origin.Provider != "lrclib" {
+			t.Fatalf("refresh=%v: data=%+v err=%v", refresh, data, err)
+		}
+	}
+}

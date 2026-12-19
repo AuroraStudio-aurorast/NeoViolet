@@ -6,7 +6,7 @@ import (
 	"github.com/gopxl/beep/v2"
 	"github.com/gopxl/beep/v2/mp3"
 
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/format/apetag"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/media/metadata/apetag"
 )
 
 // id3v1TagSize is the fixed size of a trailing ID3v1 tag.

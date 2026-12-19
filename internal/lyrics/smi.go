@@ -28,21 +28,11 @@ var (
 	smiBodyRe  = regexp.MustCompile(`(?is)<BODY[^>]*>(.*?)</BODY>`)
 )
 
-// agentClassMapping maps common SMI language class IDs to agent IDs.
-// These are conventional class names used in SAMI files (KRCC=Korean,
-// ENCC=English, JPCC=Japanese, etc.).
-var agentClassCounter = 0
-
 func init() {
-	RegisterParser("smi", &smiParser{})
-	agentClassCounter = 0
+	RegisterParser(FormatDescriptor{Name: "smi", DisplayName: "Synchronized Accessible Media Interchange", Source: Sidecar, Extensions: []string{".smi", ".sami"}, LyricParser: &smiParser{}})
 }
 
 type smiParser struct{}
-
-func (p *smiParser) FindSidecar(audioPath string) string {
-	return findSidecarWithExt(audioPath, ".smi", ".sami")
-}
 
 func (p *smiParser) Parse(r io.Reader, sourcePath string) (*Data, error) {
 	data, err := readAllWithLimit(r)
@@ -80,7 +70,6 @@ func (p *smiParser) Parse(r io.Reader, sourcePath string) (*Data, error) {
 
 	var entries []syncEntry
 	agentClasses := make(map[string]string) // class -> agent ID
-	agentClassCounter = 0
 
 	for i, sp := range syncPoints {
 		startStr := bodyContent[sp[2]:sp[3]]
@@ -119,6 +108,9 @@ func (p *smiParser) Parse(r io.Reader, sourcePath string) (*Data, error) {
 				}
 			}
 
+			if textStart > textEnd {
+				continue
+			}
 			rawText := section[textStart:textEnd]
 			parts := cleanSMIParts(rawText)
 			if len(parts) == 0 {
@@ -127,8 +119,8 @@ func (p *smiParser) Parse(r io.Reader, sourcePath string) (*Data, error) {
 
 			// Assign agent ID for this class if not already mapped
 			if _, exists := agentClasses[className]; !exists {
-				agentClassCounter++
-				agentClasses[className] = fmt.Sprintf("v%d", agentClassCounter)
+
+				agentClasses[className] = fmt.Sprintf("v%d", len(agentClasses)+1)
 			}
 
 			classes = append(classes, classText{

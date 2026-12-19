@@ -41,14 +41,14 @@ func runAnim(m *Model, inv invocation) (tea.Model, tea.Cmd) {
 		m.Anim.Close()
 		return m, nil
 	}
-	if m.Audio.Player == nil {
+	if !m.Audio.HasPlayer() {
 		m.Error.Set("No audio loaded", m.Config.Error.Duration)
 		return m, nil
 	}
 
 	plan := m.layoutPlan()
 	load := anim.Load{
-		Path:     m.Audio.Player.Path(),
+		Path:     m.Audio.CurrentPath(),
 		Columns:  plan.ContentInnerW,
 		Lines:    plan.ContentInnerH,
 		GateMode: m.gateMode(),

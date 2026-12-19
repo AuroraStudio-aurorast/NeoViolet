@@ -4,6 +4,7 @@ package alacstream
 import (
 	"fmt"
 	"io"
+	"math"
 
 	"github.com/gopxl/beep/v2"
 
@@ -19,6 +20,8 @@ type Streamer struct {
 	track      *mp4.ALACTrack
 	decoder    *alac.Decoder
 	sampleSize int
+	nextFrame  uint32
+	skip       int
 }
 
 // DecodeM4A opens an M4A file and returns a beep.StreamSeekCloser for the ALAC track.
@@ -39,16 +42,17 @@ func DecodeM4A(reader io.ReadSeeker) (*Streamer, beep.Format, error) {
 	}
 	decoder.SetNumChannels(int(track.Channels))
 
-	var totalSamples int
-	if track.DurationPerSample > 0 && track.TimeScale > 0 {
-		totalSamples = int(track.DurationPerSample) * int(track.SampleCount)
-	} else {
-		totalSamples = int(decoder.MaxSamplesPerFrame) * int(track.SampleCount)
-	}
-
 	sampleRate := beep.SampleRate(track.SampleRate)
 	if sampleRate == 0 {
 		sampleRate = beep.SampleRate(decoder.SampleRate())
+	}
+
+	totalSamples := uint64(decoder.MaxSamplesPerFrame) * uint64(track.SampleCount)
+	if track.TotalDuration > 0 && int(track.TimeScale) == int(sampleRate) {
+		totalSamples = min(totalSamples, track.TotalDuration)
+	}
+	if totalSamples > math.MaxInt {
+		return nil, beep.Format{}, fmt.Errorf("m4a: track too long")
 	}
 
 	s := &Streamer{
@@ -57,7 +61,7 @@ func DecodeM4A(reader io.ReadSeeker) (*Streamer, beep.Format, error) {
 		decoder:    decoder,
 		sampleSize: int(track.SampleSize),
 	}
-	s.TotalSamples = totalSamples
+	s.TotalSamples = int(totalSamples)
 	s.NumChannels = int(track.Channels)
 
 	f := beep.Format{
@@ -84,16 +88,16 @@ func (s *Streamer) Stream(samples [][2]float64) (int, bool) {
 			continue
 		}
 
-		// #nosec G115 -- frame index is bounded by total samples per frame.
-		frameIndex := uint32(int(s.CurrentSample.Load()) / int(s.decoder.MaxSamplesPerFrame))
-		if int(frameIndex) >= len(s.track.SampleSizes) {
+		// The final packet can be shorter than MaxSamplesPerFrame. Track
+		// packets separately from the number of PCM frames already returned.
+		if int(s.nextFrame) >= len(s.track.SampleSizes) {
 			if totalFilled == 0 {
 				return 0, false
 			}
 			return totalFilled, true
 		}
 
-		pcm, err := s.decodeFrame(frameIndex)
+		pcm, err := s.decodeFrame(s.nextFrame)
 		if err != nil || len(pcm) == 0 {
 			if totalFilled == 0 {
 				return 0, false
@@ -103,7 +107,9 @@ func (s *Streamer) Stream(samples [][2]float64) (int, bool) {
 
 		s.Buf = pcmToFloat64(pcm, s.NumChannels, s.sampleSize)
 		s.BufSamples = len(s.Buf) / 2
-		s.Pos = 0
+		s.nextFrame++
+		s.Pos = min(s.skip, s.BufSamples)
+		s.skip = 0
 	}
 
 	return totalFilled, true
@@ -173,6 +179,10 @@ func (s *Streamer) Seek(samples int) error {
 	if samples > s.TotalSamples {
 		samples = s.TotalSamples
 	}
+	size := int(s.decoder.MaxSamplesPerFrame)
+	// #nosec G115 -- packet index is bounded by the track's sample count.
+	s.nextFrame = uint32(samples / size)
+	s.skip = samples % size
 	s.CurrentSample.Store(int64(samples))
 	s.ResetBuffer()
 	return nil

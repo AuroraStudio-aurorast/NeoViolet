@@ -7,18 +7,18 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
-	"github.com/gopxl/beep/v2"
+
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
 type effectsPlayer struct {
 	mockPlayer
-	settings   audio.EffectsSettings
+	settings   playback.EffectsSettings
 	effectsErr error
 	calls      int
 }
 
-func (p *effectsPlayer) SetEffects(s audio.EffectsSettings) error {
+func (p *effectsPlayer) SetEffects(s playback.EffectsSettings) error {
 	p.calls++
 	if p.effectsErr != nil {
 		return p.effectsErr
@@ -26,14 +26,14 @@ func (p *effectsPlayer) SetEffects(s audio.EffectsSettings) error {
 	p.settings = s
 	return nil
 }
-func (p *effectsPlayer) Effects() audio.EffectsSettings     { return p.settings }
-func (p *effectsPlayer) EffectsSampleRate() beep.SampleRate { return 8000 }
+func (p *effectsPlayer) Effects() playback.EffectsSettings { return p.settings }
+func (p *effectsPlayer) EffectsSampleRate() int            { return 8000 }
 func effectsFixture(t *testing.T) (*Model, *effectsPlayer) {
 	t.Helper()
 	m := wiredSettingsModel(t)
 	m.UI.ActiveTab = 2
 	p := &effectsPlayer{mockPlayer: mockPlayer{playing: true, duration: time.Minute, volume: .4}}
-	m.Audio.Player = p
+	mountPlayer(m, p)
 	m.Audio.IsPlaying = true
 	return m, p
 }
@@ -81,18 +81,18 @@ func TestEffectsSessionPreparedWithoutPlayerAndAppliedAtAcceptance(t *testing.T)
 	m := wiredSettingsModel(t)
 	m.UI.ActiveTab = 2
 	pageKey(m, '+', "+")
-	if m.pages.effects.Gains[0] != .5 || m.Audio.Player != nil {
+	if m.pages.effects.Gains[0] != .5 || core(m).Player != nil {
 		t.Fatal("idle edit failed")
 	}
 	_, _ = handleLoadTrack(m, LoadTrackMsg{Path: "next.wav"})
 	pageKey(m, '+', "+")
 	candidate := &effectsPlayer{mockPlayer: mockPlayer{duration: time.Second}}
-	_, _ = m.Update(AudioLoadedMsg{Generation: m.loadGeneration, Path: "next.wav", Player: candidate})
+	_, _ = deliver(m, AudioLoadedMsg{Generation: m.loadGeneration, Path: "next.wav", Player: candidate})
 	if candidate.settings.Gains[0] != 1 || !candidate.playCalled {
 		t.Fatal("new track used stale preset")
 	}
 	stale := &effectsPlayer{}
-	_, _ = m.Update(AudioLoadedMsg{Generation: m.loadGeneration - 1, Player: stale, Path: "old.wav"})
+	_, _ = deliver(m, AudioLoadedMsg{Generation: m.loadGeneration - 1, Player: stale, Path: "old.wav"})
 	if stale.calls != 0 || !stale.closeCalled || candidate.settings.Gains[0] != 1 {
 		t.Fatal("stale candidate received session preset")
 	}
@@ -102,11 +102,11 @@ func TestEffectsUnsupportedPlayerAndFailedCandidateAreHonest(t *testing.T) {
 	pageKey(m, '+', "+")
 	candidate := &effectsPlayer{effectsErr: errors.New("cannot configure")}
 	m.loadGeneration = 2
-	_, _ = m.Update(AudioLoadedMsg{Generation: 2, Player: candidate, Path: "bad.wav"})
-	if m.Audio.Player != p || !candidate.closeCalled || p.pauseCalled || !m.Error.Visible {
+	_, _ = deliver(m, AudioLoadedMsg{Generation: 2, Player: candidate, Path: "bad.wav"})
+	if core(m).Player != p || !candidate.closeCalled || p.pauseCalled || !m.Error.Visible {
 		t.Fatal("failed DSP candidate replaced playing track")
 	}
-	m.Audio.Player = &mockPlayer{}
+	mountPlayer(m, &mockPlayer{})
 	pageKey(m, '+', "+")
 	if m.pages.effects.Gains[0] != .5 || !strings.Contains(m.Error.Message, "unavailable") {
 		t.Fatal("unsupported player pretended to apply edit")

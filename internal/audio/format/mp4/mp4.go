@@ -9,12 +9,12 @@ import (
 
 // SampleTable holds the parsed sample table for a single audio track.
 type SampleTable struct {
-	SampleOffsets     []uint64 // byte offset of each sample in the file
-	SampleSizes       []uint32 // size of each sample
-	SampleCount       uint32
-	DurationPerSample uint32 // in time-scale units (from stts)
-	TimeScale         uint32 // timescale from mdhd box
-	SampleRate        uint32
+	SampleOffsets []uint64 // byte offset of each sample in the file
+	SampleSizes   []uint32 // size of each sample
+	SampleCount   uint32
+	TotalDuration uint64 // in time-scale units (from stts)
+	TimeScale     uint32 // timescale from mdhd box
+	SampleRate    uint32
 }
 
 // ALACTrack contains all info needed to decode an ALAC stream.
@@ -443,14 +443,16 @@ func (d *Demuxer) parseSTTS(stbl *SampleTable, moovOffset int64) error {
 		return fmt.Errorf("stts too small")
 	}
 
-	entryCount := binary.BigEndian.Uint32(data[4:8])
-	if entryCount > 0 && len(data) >= 8+8 {
-		// First entry for constant-bitrate audio
-		duration := binary.BigEndian.Uint32(data[8+4 : 8+8])
-		if duration == 0 && entryCount > 1 && len(data) >= 8+16 {
-			duration = binary.BigEndian.Uint32(data[16+4 : 16+8])
+	// Include every duration run, especially the short last ALAC packet.
+	entries, remaining := binary.BigEndian.Uint32(data[4:8]), stbl.SampleCount
+	for data = data[8:]; entries > 0; entries-- {
+		if len(data) < 8 || binary.BigEndian.Uint32(data) > remaining {
+			return fmt.Errorf("invalid stts run")
 		}
-		stbl.DurationPerSample = duration
+		count := binary.BigEndian.Uint32(data)
+		remaining -= count
+		stbl.TotalDuration += uint64(count) * uint64(binary.BigEndian.Uint32(data[4:]))
+		data = data[8:]
 	}
 	return nil
 }

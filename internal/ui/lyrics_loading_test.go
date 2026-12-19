@@ -11,7 +11,7 @@ import (
 func TestFetchingLyricsAnimatesWithoutOtherLoads(t *testing.T) {
 	m := setupModel()
 	m.Config.TickRate = 30
-	m.Audio.Player = &mockPlayer{}
+	mountPlayer(m, &mockPlayer{})
 	m.LyricsFetching = true
 	plan := layoutPlan{PanelInnerW: 27, PanelInnerH: 10, PanelWidth: 30, ContentHeight: 10}
 	firstPanel := renderLyricsPanel(m, plan)
@@ -58,7 +58,7 @@ func TestFetchingLyricsAnimatesWithoutOtherLoads(t *testing.T) {
 
 func TestFetchingLyricsKeepsExistingLyricsVisible(t *testing.T) {
 	m := lyricFooterModel()
-	m.Audio.Player = &mockPlayer{}
+	mountPlayer(m, &mockPlayer{})
 	plan := m.layoutPlan()
 	plan.PanelInnerW, plan.PanelInnerH = 27, 10
 	plan.PanelWidth, plan.ContentHeight = 30, 10

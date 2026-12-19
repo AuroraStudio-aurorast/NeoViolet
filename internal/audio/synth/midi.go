@@ -116,9 +116,18 @@ func NewMidiPlayer(midiPath, sfPath string, sf *soundfont.SoundFont, rate beep.S
 // Stream holds the state mutex for at most 512 output frames. It never replays
 // a seek prefix, waits for a worker or reads files on the audio callback.
 func (p *MidiPlayer) Stream(samples [][2]float64) (int, bool) {
+	return p.stream(samples, true)
+}
+
+// StreamPCM stops at the last rendered frame, including the release tail.
+func (p *MidiPlayer) StreamPCM(samples [][2]float64) (int, bool) {
+	return p.stream(samples, false)
+}
+
+func (p *MidiPlayer) stream(samples [][2]float64, live bool) (int, bool) {
 	for offset := 0; offset < len(samples); {
 		p.mu.Lock()
-		if p.closed || p.renderErr != nil {
+		if p.closed || p.renderErr != nil || (!live && p.finished) {
 			p.mu.Unlock()
 			return offset, false
 		}
@@ -147,6 +156,10 @@ func (p *MidiPlayer) Stream(samples [][2]float64) (int, bool) {
 				p.position = p.total
 				p.finished = true
 				p.isPlaying = false
+			}
+			if !live && (p.finished || p.renderErr != nil) {
+				p.mu.Unlock()
+				return offset + n, false
 			}
 		}
 		p.mu.Unlock()

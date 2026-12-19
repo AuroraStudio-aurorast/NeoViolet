@@ -8,21 +8,6 @@ import (
 	"github.com/gopxl/beep/v2"
 )
 
-func TestIsSyntheticFormat(t *testing.T) {
-	// Tracker and MIDI formats are always synthetic, including the IT-family
-	// containers such as .mptm that only libopenmpt can actually decode.
-	for _, ext := range []string{".mid", ".midi", ".mod", ".xm", ".s3m", ".it", ".mptm"} {
-		if !IsSyntheticFormat(ext) {
-			t.Errorf("IsSyntheticFormat(%q) = false, want true", ext)
-		}
-	}
-	for _, ext := range []string{".mp3", ".flac", ".wav", ".ogg", ".ape"} {
-		if IsSyntheticFormat(ext) {
-			t.Errorf("IsSyntheticFormat(%q) = true, want false", ext)
-		}
-	}
-}
-
 func TestPlayerPlayPauseResume(t *testing.T) {
 	if os.Getenv("TEST_AUDIO") == "" {
 		t.Skip("Set TEST_AUDIO=1 and provide file via TEST_FILE to run audio tests")
@@ -113,7 +98,7 @@ func newFakePlayer(totalSamples int) (*Player, *fakeStream) {
 	p := NewPlayer()
 	f := &fakeStream{total: totalSamples, rate: beep.SampleRate(44100)}
 	fm := beep.Format{SampleRate: 44100, NumChannels: 2, Precision: 2}
-	p.setupStreamer(f, fm, nopCloser{}, "fake.wav")
+	p.source.SetStream(f, fm, nopCloser{}, "fake.wav")
 	return p, f
 }
 
@@ -148,11 +133,11 @@ func TestPlayerSetters(t *testing.T) {
 	p := NewPlayer()
 	p.SetSoundfontPath("/tmp/x.sf2")
 	p.SetTrackerBackend("gotracker")
-	if p.sfPath != "/tmp/x.sf2" {
-		t.Errorf("sfPath = %q", p.sfPath)
+	if p.source.SoundfontPath != "/tmp/x.sf2" {
+		t.Errorf("sfPath = %q", p.source.SoundfontPath)
 	}
-	if p.trackerBackend != "gotracker" {
-		t.Errorf("trackerBackend = %q", p.trackerBackend)
+	if p.source.TrackerBackend != "gotracker" {
+		t.Errorf("trackerBackend = %q", p.source.TrackerBackend)
 	}
 }
 
@@ -187,9 +172,7 @@ func TestPlayerToggleOnUnopened(t *testing.T) {
 }
 
 func TestResampleIfNeeded(t *testing.T) {
-	fm := beep.Format{SampleRate: 48000, NumChannels: 2, Precision: 2}
-	// speakerSampleRate == 0 (never initialized in tests): no resample
-	got := resampleIfNeeded(&fakeStream{}, fm)
+	got := resampleIfNeeded(&fakeStream{}, 48000, 0)
 	if _, ok := got.(*fakeStream); !ok {
 		t.Error("resampleIfNeeded should return original streamer when speaker not initialized")
 	}
@@ -199,23 +182,27 @@ func TestSeekKeepsResampler(t *testing.T) {
 	// The speaker is initialized once, at the first track's rate, so a 48kHz
 	// track on a 44.1kHz speaker only plays at the right pitch while the chain
 	// resamples. Seek rebuilds the chain and must keep it that way.
-	prev := speakerSampleRate
-	speakerSampleRate = beep.SampleRate(44100)
-	defer func() { speakerSampleRate = prev }()
-
+	outputMixer(t)
+	if err := localSpeaker.start(44100); err != nil {
+		t.Fatal(err)
+	}
 	p := NewPlayer()
 	f := &fakeStream{total: 48000 * 10, rate: 48000}
-	p.setupStreamer(f, beep.Format{SampleRate: 48000, NumChannels: 2, Precision: 2}, nopCloser{}, "fake.wav")
-	if _, ok := p.ctrl.Streamer.(*beep.Resampler); !ok {
-		t.Fatalf("chain after open = %T, want *beep.Resampler", p.ctrl.Streamer)
+	p.source.SetStream(f, beep.Format{SampleRate: 48000, NumChannels: 2, Precision: 2}, nopCloser{}, "fake.wav")
+	defer func() { _ = p.Close() }()
+	if err := p.Play(); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := p.playbackStream.(*beep.Resampler); !ok {
+		t.Fatalf("chain after play = %T, want *beep.Resampler", p.playbackStream)
 	}
 
 	if err := p.Seek(2 * time.Second); err != nil {
 		t.Fatalf("Seek: %v", err)
 	}
 
-	if _, ok := p.ctrl.Streamer.(*beep.Resampler); !ok {
-		t.Errorf("chain after seek = %T, want *beep.Resampler", p.ctrl.Streamer)
+	if _, ok := p.playbackStream.(*beep.Resampler); !ok {
+		t.Errorf("chain after seek = %T, want *beep.Resampler", p.playbackStream)
 	}
 	if len(f.seeks) != 1 || f.seeks[0] != 96000 {
 		t.Errorf("seeks = %v, want [96000]", f.seeks)

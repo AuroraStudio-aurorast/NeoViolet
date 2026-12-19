@@ -39,8 +39,7 @@ func TestVisibleLines_FiltersBlankAndKeepsIndices(t *testing.T) {
 
 func TestVisibleLines_AgentFilter(t *testing.T) {
 	d := visibleFixture()
-	d.AgentFilter = "v2"
-	got := d.VisibleLines()
+	got := NewTimeline(d, "v2").VisibleLines()
 	if len(got) != 1 || got[0].Line.Text != "duet" || got[0].Index != 3 {
 		t.Fatalf("agent filter result = %+v, want only duet at index 3", got)
 	}

@@ -84,6 +84,9 @@ func TestRenderOneTickPanicStopsWithoutWaitingForPremix(t *testing.T) {
 	finished, playing := p.finished, p.isPlaying
 	p.mu.Unlock()
 
+	if !errors.Is(p.Err(), errTrackerPanic) {
+		t.Errorf("render failure reported as EOF: %v", p.Err())
+	}
 	if !finished {
 		t.Error("renderOneTick did not mark the player finished after a panic")
 	}

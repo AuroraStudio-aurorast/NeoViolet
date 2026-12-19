@@ -1,4 +1,4 @@
-package ui
+package collection
 
 import (
 	"context"
@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/format"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playlist"
 )
@@ -15,7 +14,6 @@ import (
 // probe knew their duration. Only zero-length local references are opened; the
 // result remains in memory until the playlist is saved again.
 func fillPlaylistDurations(lists []playlist.List) {
-	decoder := format.NewDecoder()
 	probed := map[string]time.Duration{}
 	for i := range lists {
 		tracks := lists[i].Tracks
@@ -29,7 +27,7 @@ func fillPlaylistDurations(lists []playlist.List) {
 				continue
 			}
 			var duration time.Duration
-			if info, err := decoder.Probe(context.Background(), track.Path); err == nil {
+			if info, err := format.ProbeFile(context.Background(), track.Path); err == nil {
 				duration = info.Duration
 			}
 			probed[track.Path] = duration
@@ -43,5 +41,5 @@ func probePlaylistPath(path string) bool {
 		return false
 	}
 	ext := strings.ToLower(filepath.Ext(path))
-	return ext == ".ape" || audio.IsSyntheticFormat(ext)
+	return ext == ".ape" || format.IsSyntheticFormat(ext)
 }

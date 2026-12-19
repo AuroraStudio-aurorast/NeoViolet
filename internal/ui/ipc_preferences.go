@@ -13,15 +13,8 @@ func (m *Model) pushGUIPreferences() uint64 {
 	if !m.ipcPreferences || m.ipcServer == nil || m.ipcSession == 0 || m.exiting {
 		return 0
 	}
-	m.ipcPreferencesRevision++
 	frame := ipc.Preferences{GUI: m.Config.GUI, DesktopLyrics: m.Config.DesktopLyrics}
-	if err := m.ipcServer.SendTo(m.ipcSession, ipc.Message{Type: "preferences", Revision: m.ipcPreferencesRevision, Preferences: &frame}); err != nil {
-		return 0
-	}
-	if m.ipcPreferencesPending != 0 {
-		m.ipcPreferencesPending = m.ipcPreferencesRevision
-	}
-	return m.ipcPreferencesRevision
+	return m.host.Preferences(m.ipcSession, frame)
 }
 
 // Runtime controls and explicit player recovery write here; the full form remains a TUI draft.
@@ -71,7 +64,7 @@ func (m *Model) saveGUIPreference(message ipc.Message) (tea.Cmd, error) {
 		return nil, err
 	}
 	cmd := m.startConfigSave(candidate, map[string]bool{message.Key: true}, false)
-	m.configSave.receipt = &ipcOpenRequest{id: message.RequestID, session: m.ipcSession}
+	m.configSave.receipt = &preferenceReceipt{id: message.RequestID, session: m.ipcSession}
 	m.configSave.preserveDraft = true
 	return cmd, nil
 }

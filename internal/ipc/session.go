@@ -29,6 +29,7 @@ type outgoing struct {
 }
 
 type session struct {
+	loading  bool // protected by Server.mu
 	id       uint64
 	conn     net.Conn
 	done     chan struct{}
@@ -92,7 +93,7 @@ func (s *Server) serve(conn net.Conn) {
 	if !scanner.Scan() || strings.TrimSpace(scanner.Text()) != s.secret {
 		return
 	}
-	hello, err := json.Marshal(Hello())
+	hello, err := json.Marshal(Hello(s.openmptVersion))
 	if err != nil {
 		return
 	}
@@ -142,7 +143,7 @@ func (s *Server) deliver(event Event) bool {
 }
 
 // SendJSON queues a message without performing socket I/O on the caller.
-// State and lyric frames retain the latest value; control overload disconnects
+// Progress and lyric frames retain the latest value; control overload disconnects
 // the session instead of silently dropping a command result.
 func (s *Server) SendJSON(message Message) error { return s.SendTo(0, message) }
 
@@ -171,7 +172,17 @@ func (s *Server) SendTo(id uint64, message Message) error {
 	var latest chan outgoing
 	switch message.Type {
 	case "state":
-		latest = p.state
+		// Position samples are replaceable. The edges of a load belong in
+		// wire order alongside control frames, even for immediate failures.
+		if message.State != nil && p.loading != message.State.Loading {
+			p.loading = message.State.Loading
+			select {
+			case <-p.state:
+			default:
+			}
+		} else {
+			latest = p.state
+		}
 	case "lyrics":
 		latest = p.lyrics
 	}

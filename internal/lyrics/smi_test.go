@@ -205,8 +205,7 @@ func TestSMI_AgentFilter(t *testing.T) {
 		t.Fatalf("Parse() error: %v", err)
 	}
 
-	d.AgentFilter = "v1"
-	active := d.ActiveLines(2 * time.Second)
+	active := NewTimeline(d, "v1").At(2 * time.Second).Active
 	if len(active) != 1 {
 		t.Fatalf("filtered at 2s: expected 1 line, got %d", len(active))
 	}

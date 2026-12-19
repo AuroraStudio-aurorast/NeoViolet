@@ -5,9 +5,10 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
 type pageEditor struct {
@@ -37,7 +38,7 @@ type pageState struct {
 	deletePlaylist           string
 	confirmPlaylistSave      *playlistSaveJob
 	effect                   int
-	effects                  audio.EffectsSettings
+	effects                  playback.EffectsSettings
 	settings                 []pageSetting
 	draft                    config.Config
 	baseline                 config.Config
@@ -58,10 +59,6 @@ type pageState struct {
 func newPageState() *pageState {
 	return &pageState{
 		scopes: []string{"All tracks"}, visible: []library.Track{},
-		effect:   0,
-		settings: samplePageSettings(),
-		formats:  []string{"embedded", "lrc", "spl", "ttml", "qrc", "yrc", "eslrc", "lys", "online"},
-		enabled:  []bool{true, true, true, true, true, true, true, true, true},
 	}
 }
 
@@ -272,10 +269,10 @@ func (m *Model) pageItemCount() int {
 		return len(p.visible)
 	case 1:
 		if !p.saved {
-			return len(m.session.entries)
+			return len(m.session.Entries)
 		}
 		if !p.detail {
-			return len(m.playlists.lists)
+			return len(m.playlists.Lists)
 		}
 		if list := m.selectedPlaylist(); list != nil {
 			return len(list.Tracks)
@@ -300,12 +297,12 @@ func (m *Model) movePageCursor(tab, delta int) {
 					p.savedTrack = max(0, min(len(list.Tracks)-1, p.savedTrack+delta))
 				}
 			} else {
-				p.collection = max(0, min(len(m.playlists.lists)-1, p.collection+delta))
+				p.collection = max(0, min(len(m.playlists.Lists)-1, p.collection+delta))
 				p.savedTrack = 0
 			}
 			return
 		}
-		p.cursors[1] = max(0, min(len(m.session.entries)-1, p.cursors[1]+delta))
+		p.cursors[1] = max(0, min(len(m.session.Entries)-1, p.cursors[1]+delta))
 	case 2:
 		p.effect = max(0, min(9, p.effect+delta))
 	case 3:
@@ -329,8 +326,8 @@ func (m *Model) activatePage() tea.Cmd {
 			p.detail = true
 			return nil
 		}
-		if len(m.session.entries) > 0 {
-			return m.requestQueueLoad(m.session.entries[min(p.cursors[1], len(m.session.entries)-1)], nil, false)
+		if len(m.session.Entries) > 0 {
+			return m.selectTracks(nil, min(p.cursors[1], len(m.session.Entries)-1))
 		}
 	case 2:
 		if p.effect >= 6 && p.effect <= 7 || p.effect == 9 {

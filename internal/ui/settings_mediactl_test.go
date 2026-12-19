@@ -11,7 +11,7 @@ import (
 func TestSettingsSaveMediaCtlPreferenceForNextStart(t *testing.T) {
 	m := wiredSettingsModel(t)
 	controller := &mockMediaCtl{}
-	m.MediaCtl = controller
+	attachControls(t, m, controller)
 	index := settingIndex(m, "System integration (restart)")
 	if index < 0 {
 		t.Fatal("missing system integration setting with restart notice")
@@ -35,7 +35,7 @@ func TestSettingsSaveMediaCtlPreferenceForNextStart(t *testing.T) {
 	if settingValue(configValues(*loaded), "mediactl.enabled") != false || m.pages.settings[index].value != "Off" {
 		t.Fatal("disabled system integration preference did not survive save and reload")
 	}
-	if m.MediaCtl != controller || controller.closed {
+	if controller.closed {
 		t.Fatal("saving a restart preference changed the running controller")
 	}
 	pageKey(m, 'r', "r")

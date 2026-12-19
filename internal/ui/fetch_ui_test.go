@@ -1,28 +1,41 @@
 package ui
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/engine"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/fetch"
 )
 
 func newFetchTestModel() *Model {
 	cfg := config.DefaultConfig()
-	m := NewModel("", &cfg)
-	m.fetchCache = fetch.NewCache()
-	m.fetchRateLimit = fetch.NewRateLimit()
+	m := newTestModel("", &cfg)
+	mountPlayer(m, &mockPlayer{})
+	m.Audio.CurrentSong, m.Audio.Artist = "Shelter", "Porter Robinson"
+	m.Audio.Duration = 219 * time.Second
+	setTestLyrics(m, &lyrics.Data{Format: "lrclib"}, nil)
 	return m
 }
 
-func TestMaybeFetchLyricsPreconditions(t *testing.T) {
-	m := newFetchTestModel()
-	m.Audio.CurrentSong = "Shelter"
-	m.Audio.Artist = "Porter Robinson"
-	m.Audio.Duration = 219 * time.Second
+func setTestLyrics(m *Model, data *lyrics.Data, err error) {
+	m.lyricSession = engine.NewSession(func(context.Context, fetch.TrackMeta, fetch.Opts) (*lyrics.Data, error) { return data, err }, nil)
+}
 
+// Drive the real local worker and return any scheduled fallback.
+func automaticLyrics(m *Model, path string) tea.Cmd {
+	cmd := m.loadTrackLyrics(path, "")
+	_, next := m.Update(cmd())
+	return next
+}
+
+func TestMaybeFetchLyricsPreconditions(t *testing.T) {
 	tests := []struct {
 		name   string
 		mutate func(*Model)
@@ -46,15 +59,12 @@ func TestMaybeFetchLyricsPreconditions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m := newFetchTestModel()
-			m.Audio.CurrentSong = "Shelter"
-			m.Audio.Artist = "Porter Robinson"
-			m.Audio.Duration = 219 * time.Second
 			tt.mutate(m)
 			path := "/music/Shelter.mp3"
 			if m.Audio.CurrentSong == "song.mid" {
 				path = "/music/song.mid"
 			}
-			got := m.maybeFetchLyrics(path) != nil
+			got := automaticLyrics(m, path) != nil
 			if got != tt.want {
 				t.Errorf("maybeFetchLyrics() cmd = %v, want %v", got, tt.want)
 			}
@@ -64,161 +74,76 @@ func TestMaybeFetchLyricsPreconditions(t *testing.T) {
 
 func TestMaybeFetchLyricsCacheGating(t *testing.T) {
 	m := newFetchTestModel()
-	m.Audio.CurrentSong = "Shelter"
-	m.Audio.Artist = "Porter Robinson"
-	m.Audio.Duration = 219 * time.Second
-	sig := m.currentSig()
-
-	// negative cache blocks the request
-	m.fetchCache.Store(sig, fetch.CacheNotFound, nil)
-	if cmd := m.maybeFetchLyrics("/music/Shelter.mp3"); cmd != nil {
-		t.Error("maybeFetchLyrics() with negative cache = cmd, want nil")
+	setTestLyrics(m, nil, fetch.ErrNotFound)
+	cmd := automaticLyrics(m, "song.mp3")
+	_, _ = m.Update(cmd())
+	if m.LyricsFetching || automaticLyrics(m, "song.mp3") != nil {
+		t.Fatal("negative cache did not suppress fallback")
 	}
-
-	// pending blocks duplicate requests
-	m.fetchCache.Clear(sig)
-	m.fetchCache.Store(sig, fetch.CachePending, nil)
-	if cmd := m.maybeFetchLyrics("/music/Shelter.mp3"); cmd != nil {
-		t.Error("maybeFetchLyrics() with pending = cmd, want nil")
-	}
-
-	// after clear it fetches again
-	m.fetchCache.Clear(sig)
-	if cmd := m.maybeFetchLyrics("/music/Shelter.mp3"); cmd == nil {
-		t.Error("maybeFetchLyrics() after clear = nil, want cmd")
+	m.invalidateLyricRequests()
+	if automaticLyrics(m, "song.mp3") == nil {
+		t.Fatal("invalidation retained a negative entry")
 	}
 }
 
 func TestMaybeFetchLyricsRateLimitGate(t *testing.T) {
 	m := newFetchTestModel()
-	m.Audio.CurrentSong = "Shelter"
-	m.Audio.Artist = "Porter Robinson"
-	m.Audio.Duration = 219 * time.Second
 
 	// Point the rate limit state at a writable temp dir.
 	rl, err := fetch.LoadRateLimit(t.TempDir())
 	if err != nil {
 		t.Fatalf("LoadRateLimit: %v", err)
 	}
-	m.fetchRateLimit = rl
+	m.lyricSession = engine.NewSession(nil, rl)
 
 	if err := rl.SetRateLimited(config.DefaultBaseURL, time.Hour); err != nil {
 		t.Fatalf("SetRateLimited: %v", err)
 	}
-	if cmd := m.maybeFetchLyrics("/music/Shelter.mp3"); cmd != nil {
+	if cmd := automaticLyrics(m, "/music/Shelter.mp3"); cmd != nil {
 		t.Error("maybeFetchLyrics() during cooldown = cmd, want nil")
 	}
 }
 
 func TestHandleFetchLyricsResultStale(t *testing.T) {
 	m := newFetchTestModel()
-	m.Audio.CurrentSong = "Shelter"
-	m.Audio.Artist = "Porter Robinson"
-	m.Audio.Duration = 219 * time.Second
-	m.LyricsFetching = true
-
-	// result for a different track must not mount or clear the indicator
-	other := fetch.Sign("Other Song", "Other Artist", "", 100)
-	_, _ = handleFetchLyricsResult(m, FetchLyricsResultMsg{
-		Data: &lyrics.Data{Format: "lrclib"},
-		Sig:  other,
-	})
-	if m.Audio.Lyrics != nil {
-		t.Error("stale result mounted lyrics")
-	}
-	if !m.LyricsFetching {
-		t.Error("stale result cleared LyricsFetching")
+	result := m.fetchLyricsManual()()
+	m.Audio.CurrentSong = "Other"
+	_, _ = m.Update(result)
+	if m.Audio.Lyrics != nil || !m.LyricsFetching {
+		t.Fatal("stale result affected current track")
 	}
 }
 
 func TestHandleFetchLyricsResultMount(t *testing.T) {
 	m := newFetchTestModel()
-	m.Audio.CurrentSong = "Shelter"
-	m.Audio.Artist = "Porter Robinson"
-	m.Audio.Duration = 219 * time.Second
-	m.LyricsFetching = true
-
 	data := &lyrics.Data{Format: "lrclib", Path: "lrclib://1"}
-	_, _ = handleFetchLyricsResult(m, FetchLyricsResultMsg{Data: data, Sig: m.currentSig()})
-	if m.Audio.Lyrics != data {
-		t.Error("result did not mount lyrics")
-	}
-	if !m.Audio.ShowLyrics {
-		t.Error("ShowLyrics not set")
-	}
-	if m.LyricsFetching {
-		t.Error("LyricsFetching not cleared after result")
-	}
-}
-
-func TestHandleFetchLyricsResultError(t *testing.T) {
-	m := newFetchTestModel()
-	m.Audio.CurrentSong = "Shelter"
-	m.Audio.Artist = "Porter Robinson"
-	m.Audio.Duration = 219 * time.Second
-	m.LyricsFetching = true
-	sig := m.currentSig()
-
-	// FetchLyrics stores the negative result itself; the handler must not
-	// clear it, only drop the display and the fetching indicator.
-	m.fetchCache.Store(sig, fetch.CacheNotFound, nil)
-	_, _ = handleFetchLyricsResult(m, FetchLyricsResultMsg{Err: fetch.ErrNotFound, Sig: sig})
-	if m.LyricsFetching {
-		t.Error("LyricsFetching not cleared on error")
-	}
-	if _, _, ok := m.fetchCache.Lookup(sig); !ok {
-		t.Error("negative cache entry cleared")
-	}
-}
-
-func TestHandleFetchLyricsResultTransientClearsPending(t *testing.T) {
-	m := newFetchTestModel()
-	m.Audio.CurrentSong = "Shelter"
-	m.Audio.Artist = "Porter Robinson"
-	m.Audio.Duration = 219 * time.Second
-	sig := m.currentSig()
-	m.fetchCache.Store(sig, fetch.CachePending, nil)
-	m.LyricsFetching = true
-
-	_, _ = handleFetchLyricsResult(m, FetchLyricsResultMsg{Err: fetch.ErrOffline, Sig: sig})
-	if _, _, ok := m.fetchCache.Lookup(sig); ok {
-		t.Error("transient error left pending cache entry")
+	setTestLyrics(m, data, nil)
+	_, _ = m.Update(m.fetchLyricsManual()())
+	if m.Audio.Lyrics != data || !m.Audio.ShowLyrics || m.LyricsFetching {
+		t.Fatal("online result did not mount")
 	}
 }
 
 func TestFetchLyricsManual(t *testing.T) {
 	m := newFetchTestModel()
-	m.Audio.CurrentSong = "Shelter"
-	m.Audio.Artist = "Porter Robinson"
-	m.Audio.Duration = 219 * time.Second
-
-	// negative cache present: manual fetch must bypass it
-	sig := m.currentSig()
-	m.fetchCache.Store(sig, fetch.CacheNotFound, nil)
-
-	cmd := m.fetchLyricsManual()
-	if cmd == nil {
-		t.Fatal("fetchLyricsManual() = nil, want cmd")
+	setTestLyrics(m, nil, fetch.ErrNotFound)
+	_, _ = m.Update(automaticLyrics(m, "song.mp3")())
+	if m.LyricsFetching || automaticLyrics(m, "song.mp3") != nil {
+		t.Fatal("negative result was not cached")
 	}
-	if !m.LyricsFetching {
-		t.Error("LyricsFetching not set")
-	}
-	if _, _, ok := m.fetchCache.Lookup(sig); !ok {
-		t.Error("pending marker not stored")
+	if cmd := m.fetchLyricsManual(); cmd == nil || !m.LyricsFetching {
+		t.Fatal("manual fetch did not retry a negative result")
 	}
 }
 
 func TestFetchLyricsManualCooldown(t *testing.T) {
 	m := newFetchTestModel()
-	m.Audio.CurrentSong = "Shelter"
-	m.Audio.Artist = "Porter Robinson"
-	m.Audio.Duration = 219 * time.Second
 
 	rl, err := fetch.LoadRateLimit(t.TempDir())
 	if err != nil {
 		t.Fatalf("LoadRateLimit: %v", err)
 	}
-	m.fetchRateLimit = rl
+	m.lyricSession = engine.NewSession(nil, rl)
 	if err := rl.SetRateLimited(config.DefaultBaseURL, time.Hour); err != nil {
 		t.Fatalf("SetRateLimited: %v", err)
 	}
@@ -257,5 +182,66 @@ func TestShortDur(t *testing.T) {
 		if got := shortDur(tt.in); got != tt.want {
 			t.Errorf("shortDur(%v) = %q, want %q", tt.in, got, tt.want)
 		}
+	}
+}
+
+func buildLyricLinesJSON(data *lyrics.Data, elapsed time.Duration) []ipc.LyricLineJSON {
+	return lyricWindowJSON(data, lyrics.NewTimeline(data, ""), elapsed)
+}
+
+func TestLyricsReplayAndGenerationIsolation(t *testing.T) {
+	m := newFetchTestModel()
+	m.Audio.CurrentSong, m.Audio.Artist = "song", "artist"
+	m.activeGeneration = 12
+	data := &lyrics.Data{Lines: []lyrics.LyricLine{{Text: "current", Agent: "a"}, {Text: "duet", Agent: "b"}}}
+	setTestLyrics(m, data, nil)
+	_, _ = m.Update(automaticLyrics(m, "song.mp3")())
+	m.Audio.Lyrics = nil
+	if cmd := automaticLyrics(m, "song.mp3"); cmd != nil || m.Audio.Lyrics != data || m.LyricsFetching {
+		t.Fatal("session hit not mounted immediately")
+	}
+	_, _ = executeLrcCommand(m, []string{"lrc", "agent", "a"})
+	if len(m.Audio.ActiveLyricLines) != 1 || len(lyricWindowJSON(data, m.Audio.lyricTimeline(), 0)) != 2 {
+		t.Fatal("TUI filter affected desktop overlay")
+	}
+	setTestLyrics(m, &lyrics.Data{}, nil)
+	result := m.fetchLyricsManual()()
+	m.activeGeneration++
+	_, _ = m.Update(result)
+	if m.Audio.Lyrics != data {
+		t.Fatal("stale same-signature worker changed song")
+	}
+}
+
+func TestLyricsCancelBeforeWorkerStarts(t *testing.T) {
+	m := newFetchTestModel()
+	m.Audio.CurrentSong, m.Audio.Artist = "song", "artist"
+	cmd := automaticLyrics(m, "song.mp3")
+	if cmd == nil {
+		t.Fatal("missing fetch command")
+	}
+	m.cancelLyricRequest()
+	_, _ = m.Update(cmd())
+	if m.Audio.Lyrics != nil || m.LyricsFetching {
+		t.Fatal("canceled request affected playback")
+	}
+}
+
+func TestLyricsSparseDesktopWindowUsesOriginalBoundaries(t *testing.T) {
+	d := &lyrics.Data{Lines: []lyrics.LyricLine{
+		{Time: time.Second, End: 20 * time.Second, Text: "sustain"},
+		{Time: time.Second, Text: "short"},
+		{Time: 2 * time.Second, Text: "repeated"},
+		{Time: 3 * time.Second, Text: "repeated"},
+		{Time: 4 * time.Second, Text: "repeated"},
+	}}
+	got := buildLyricLinesJSON(d, 4*time.Second)
+	if len(got) != 3 || got[1].End != 2 {
+		t.Fatalf("implicit end lost: %+v", got)
+	}
+	a, b := got[2], got[2]
+	b.Time++
+	if lyricSig([]ipc.LyricLineJSON{a}, -1) == lyricSig([]ipc.LyricLineJSON{b}, -1) {
+		t.Fatal("identical text hid a timing change")
 	}
 }

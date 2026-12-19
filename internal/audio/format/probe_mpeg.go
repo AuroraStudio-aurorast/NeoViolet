@@ -16,10 +16,7 @@ func probeID3(r *probeReader, m *Metadata) int64 {
 		return 0
 	}
 	end := probeSynchsafe(h[6:]) + 10
-	audio := end
-	if h[3] == 4 && h[5]&16 != 0 {
-		audio += 10
-	}
+	audio := int64(id3AudioOffset(h[:]))
 	if end > r.size || h[3] < 2 || h[3] > 4 {
 		return audio
 	}
@@ -296,4 +293,11 @@ func probeTrailingTags(r *probeReader, m *Metadata) {
 		}
 		offset += n
 	}
+}
+
+func probeMPEG(r *probeReader, result *ProbeInfo) bool {
+	offset := probeID3(r, &result.Metadata)
+	valid := result.Format == "MP2" || probeMP3(r, offset, result)
+	probeTrailingTags(r, &result.Metadata)
+	return valid
 }

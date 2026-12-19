@@ -33,7 +33,7 @@ func (m *Model) settingsSavedNotice(changed map[string]bool, revision uint64) st
 }
 
 func (m *Model) preferencesApplied(message ipc.Message) error {
-	if !m.ipcPreferencesFeedback || message.Revision == 0 || message.Revision != m.ipcPreferencesPending || message.Revision != m.ipcPreferencesRevision {
+	if !m.ipcPreferencesFeedback || message.Revision == 0 || m.ipcPreferencesPending == 0 || message.Revision < m.ipcPreferencesPending || message.Revision != m.host.PreferenceRevision() {
 		return nil
 	}
 	notice := ""

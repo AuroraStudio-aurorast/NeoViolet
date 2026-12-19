@@ -11,6 +11,8 @@ import (
 	"github.com/gopxl/beep/v2"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/synth"
+
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
 )
 
 func TestSpeakerBufferFrames(t *testing.T) {
@@ -53,7 +55,8 @@ func (s *outputSynth) Streamer() synth.Streamer { return s }
 func (s *outputSynth) Format() beep.Format {
 	return beep.Format{SampleRate: 44100, NumChannels: 2, Precision: 2}
 }
-func (s *outputSynth) Err() error { return nil }
+func (s *outputSynth) Err() error                                 { return nil }
+func (s *outputSynth) StreamPCM(samples [][2]float64) (int, bool) { return s.Stream(samples) }
 func (s *outputSynth) Stream(samples [][2]float64) (int, bool) {
 	if s.closed {
 		panic("streamed closed synth")
@@ -71,10 +74,11 @@ func (s *outputSynth) Stream(samples [][2]float64) (int, bool) {
 }
 
 func TestPlayerSynthPlayFailure(t *testing.T) {
+	outputMixer(t)
 	want := errors.New("synth start failed")
 	p := NewPlayer()
-	p.synthActive = true
-	p.synthCtrl = &outputSynth{playErr: want, paused: true}
+
+	p.source.Synth = &outputSynth{playErr: want, paused: true}
 	t.Cleanup(func() { _ = p.Close() })
 	if err := p.Play(); !errors.Is(err, want) {
 		t.Fatalf("Play() = %v, want %v", err, want)
@@ -88,9 +92,9 @@ func TestPlayerSynthPlayFailure(t *testing.T) {
 func outputMixer(t *testing.T) *beep.Mixer {
 	t.Helper()
 	mixer := &beep.Mixer{}
-	prev := playToSpeaker
-	playToSpeaker = mixer.Add
-	t.Cleanup(func() { playToSpeaker = prev })
+	prev := localSpeaker
+	localSpeaker = &speakerDevice{init: func(beep.SampleRate, int) error { return nil }, play: mixer.Add}
+	t.Cleanup(func() { localSpeaker = prev })
 	return mixer
 }
 
@@ -115,7 +119,7 @@ func outputPlayer(t *testing.T) (*Player, *outputStream) {
 	t.Helper()
 	p := NewPlayer()
 	s := &outputStream{fakeStream: fakeStream{total: 44100 * 60}}
-	p.setupStreamer(s, beep.Format{SampleRate: 44100, NumChannels: 2, Precision: 2}, nopCloser{}, "track.wav")
+	p.source.SetStream(s, beep.Format{SampleRate: 44100, NumChannels: 2, Precision: 2}, nopCloser{}, "track.wav")
 	t.Cleanup(func() { _ = p.Close() })
 	return p, s
 }
@@ -216,7 +220,7 @@ func TestPlayerOutputSynthHandoff(t *testing.T) {
 			regular, _ := outputPlayer(t)
 			s := &outputSynth{paused: true}
 			synthetic := NewPlayer()
-			synthetic.synthCtrl, synthetic.synthActive = s, true
+			synthetic.source.Synth = s
 			t.Cleanup(func() { _ = synthetic.Close() })
 			old, next := regular, synthetic
 			want := 0.25
@@ -241,7 +245,7 @@ func TestPlayerOutputPlayAfterDrain(t *testing.T) {
 	m := outputMixer(t)
 	p := NewPlayer()
 	s := &outputSynth{paused: true}
-	p.synthCtrl, p.synthActive = s, true
+	p.source.Synth = s
 	t.Cleanup(func() { _ = p.Close() })
 	if err := p.Play(); err != nil {
 		t.Fatal(err)
@@ -286,13 +290,17 @@ func TestPlayerOutputSynthCloseCleansResources(t *testing.T) {
 	m := outputMixer(t)
 	p := NewPlayer()
 	s := &outputSynth{paused: true}
-	p.synthCtrl, p.synthActive = s, true
-	path := t.TempDir() + "/stdin.mid"
-	if err := os.WriteFile(path, []byte("MThd"), 0600); err != nil {
+	p.source.Synth = s
+	input, err := media.Buffer("stdin", []byte("MThd"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	p.tempFiles = []string{path}
-	p.cachedSFPath = "cached.sf2"
+	if err := input.Materialize(t.Context(), ".mid"); err != nil {
+		t.Fatal(err)
+	}
+	path := input.File().Name()
+	p.source.Input = input
+	p.source.CachedSFPath = "cached.sf2"
 	if err := p.Play(); err != nil {
 		t.Fatal(err)
 	}
@@ -300,13 +308,13 @@ func TestPlayerOutputSynthCloseCleansResources(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertOutput(t, m, 0)
-	if !s.closed || p.synthCtrl != nil || p.synthActive || p.IsPlaying() {
+	if !s.closed || p.source.Synth != nil || p.IsPlaying() {
 		t.Error("Close retained synth or playing state")
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("temporary synth input remains: %v", err)
 	}
-	if p.cachedSFPath != "" || p.tempFiles != nil {
+	if p.source.CachedSFPath != "" || p.source.Input != nil {
 		t.Error("Close retained SoundFont cache or temporary paths")
 	}
 	if err := p.Close(); err != nil {
@@ -318,8 +326,8 @@ func TestPlayerOutputReportsNaturalEndAndErrorsSeparatelyFromPause(t *testing.T)
 	mixer := outputMixer(t)
 	p := NewPlayer()
 	s := &outputSynth{paused: true}
-	p.synthCtrl = s
-	p.synthActive = true
+	p.source.Synth = s
+
 	t.Cleanup(func() { _ = p.Close() })
 	if err := p.Play(); err != nil {
 		t.Fatal(err)

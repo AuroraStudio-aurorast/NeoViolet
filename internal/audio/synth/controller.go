@@ -10,6 +10,8 @@ import (
 // Streamer wraps a beep.Streamer with its output format.
 type Streamer interface {
 	beep.Streamer
+	// StreamPCM excludes the silence added to keep live callbacks running.
+	StreamPCM([][2]float64) (int, bool)
 	Format() beep.Format
 }
 

@@ -2,179 +2,121 @@ package ui
 
 import (
 	"context"
-	"fmt"
-	"io"
-	"os"
-	"sync"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
-// Cancellation closes only the player held here. A worker owns it between
-// claimPlayer and deliver, then the UI claims it when accepting the result.
-type audioLoad struct {
-	rewind        *repeatPlayback
-	mu            sync.Mutex
-	canceled      bool
-	cancelRequest context.CancelFunc
-	player        audio.AudioPlayer
-}
-
-func (l *audioLoad) cancel() {
-	if l == nil {
-		return
-	}
-	l.mu.Lock()
-	l.canceled = true
-	cancel := l.cancelRequest
-	l.cancelRequest = nil
-	player := l.player
-	l.player = nil
-	l.mu.Unlock()
-	if cancel != nil {
-		cancel()
-	}
-	if player != nil {
-		_ = player.Close()
-	}
-}
-
-func (l *audioLoad) claimPlayer() bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.canceled {
-		return false
-	}
-	l.player = nil
-	l.cancelRequest = nil // Accepted playback now owns its request lifetime.
-	return true
-}
-
-func (l *audioLoad) deliver(msg tea.Msg) tea.Msg {
-	var player audio.AudioPlayer
-	switch loaded := msg.(type) {
-	case AudioLoadedMsg:
-		player = loaded.Player
-		loaded.load = l
-		msg = loaded
-	case repeatRewoundMsg:
-		player = loaded.player
-	}
-	l.mu.Lock()
-	if l.canceled {
-		l.mu.Unlock()
-		if player != nil {
-			_ = player.Close()
-		}
+func (m *Model) waitPlayback() tea.Cmd {
+	sub := m.events
+	if sub == nil {
 		return nil
 	}
-	l.player = player
-	l.mu.Unlock()
-	return msg
+	return func() tea.Msg {
+		r, ok := sub.Next(context.Background())
+		if !ok {
+			return nil
+		}
+		return r
+	}
+}
+
+func (m *Model) configurePlayback() {
+	m.send(playback.Command{Kind: playback.Configure, Mode: m.playbackMode(), Immediate: m.Config.TrackSwitchMode == config.TrackSwitchImmediate, Options: playback.Options{SoundfontPath: m.Config.SoundfontPath, TrackerBackend: m.Config.TrackerBackend}})
+}
+
+// An external volume change must update the settings draft and persistence
+// without sending a second command back to the engine.
+func (m *Model) syncVolume() {
+	if m.host == nil || m.exiting {
+		return
+	}
+	s := m.host.Driver().Snapshot()
+	if s.VolumeRevision <= m.Audio.VolumeRevision {
+		return
+	}
+	before := m.Audio.Volume
+	m.Audio.Volume, m.Audio.VolumeRevision = s.Volume, s.VolumeRevision
+	m.reflectVolume(before)
+}
+
+// Clock samples cannot commit a new track ahead of its ordered event.
+func (m *Model) sampleClock() {
+	s := m.host.Driver().Snapshot()
+	if s.TrackID == m.activeGeneration && s.LoadID == m.loadGeneration {
+		m.project(s)
+	}
+}
+
+func (m *Model) project(s playback.Snapshot) {
+	if s.Revision < m.Audio.Revision {
+		return
+	}
+	if s.QueueRevision != m.Audio.QueueRevision {
+		m.session, m.queueIntent = m.host.Driver().Queue()
+	}
+	if s.VolumeRevision > m.Audio.VolumeRevision {
+		m.syncVolume()
+	}
+	if s.VolumeRevision < m.Audio.VolumeRevision {
+		s.Volume, s.VolumeRevision = m.Audio.Volume, m.Audio.VolumeRevision
+	}
+	s.Artist, s.Album = m.Audio.Artist, m.Audio.Album
+	m.Audio.Snapshot = s
+}
+
+func (m *Model) send(cmd playback.Command) playback.Result {
+	r := m.host.Driver().Submit(cmd)
+	if cmd.Kind == playback.SetVolume && r.Err == nil {
+		// The sender owns the settings update for local edits.
+		m.Audio.VolumeRevision = r.Snapshot.VolumeRevision
+	}
+	m.project(r.Snapshot)
+	return r
+}
+
+func (m *Model) control(cmd playback.Command) {
+	if err := m.send(cmd).Err; err != nil {
+		m.Error.Set(err.Error(), m.Config.Error.Duration)
+	}
+}
+
+func (m *Model) seek(pos time.Duration, relative bool) {
+	kind := playback.Seek
+	if relative {
+		kind = playback.SeekRelative
+	}
+	m.control(playback.Command{Kind: kind, Position: pos})
 }
 
 func (m *Model) startAudioLoad(path string) tea.Cmd {
-	m.pendingLoad.cancel()
-	ctx, cancel := context.WithCancel(context.Background())
-	load := &audioLoad{cancelRequest: cancel}
-	m.pendingLoad = load
-	generation := m.loadGeneration
-	sfPath, backend := m.Config.SoundfontPath, m.Config.TrackerBackend
-	return func() tea.Msg {
-		load.mu.Lock()
-		canceled := load.canceled
-		load.mu.Unlock()
-		if canceled {
+	pos := m.pendingSeek
+	m.pendingSeek = 0
+	return m.request(playback.Command{Kind: playback.Open, Path: path, Position: pos}, true)
+}
+
+func (m *Model) navigate(cmd playback.Command) tea.Cmd { return m.request(cmd, false) }
+
+func (m *Model) request(cmd playback.Command, startup bool) tea.Cmd {
+	m.configurePlayback()
+	return m.submission(m.send(cmd), startup)
+}
+func (m *Model) submission(r playback.Result, startup bool) tea.Cmd {
+	if r.Event == playback.Loading {
+		m.beginDisplay(r.Snapshot, startup)
+	} else if r.Event != playback.Unchanged {
+		m.playbackEvent(r)
+	}
+	if r.Work != nil {
+		return func() tea.Msg {
+			if result := r.Work(); result != nil {
+				return result
+			}
 			return nil
 		}
-		fmt.Fprint(os.Stdout, "\033]9;4;3;0\a")
-		return load.deliver(loadAudioContext(ctx, path, sfPath, backend, generation))
 	}
-}
-
-func discardAudioLoaded(msg AudioLoadedMsg) {
-	if msg.load != nil {
-		msg.load.cancel()
-		return
-	}
-	if msg.Player != nil {
-		_ = msg.Player.Close()
-	}
-}
-
-func loadAudio(filePath, sfPath, trackerBackend string, generation int) tea.Msg {
-	return loadAudioContext(context.Background(), filePath, sfPath, trackerBackend, generation)
-}
-
-func loadAudioContext(ctx context.Context, filePath, sfPath, trackerBackend string, generation int) (result tea.Msg) {
-	logger.Info("Loading audio file", "path", audiourl.Redact(filePath))
-	player := audio.NewPlayer()
-	defer func() {
-		if _, loaded := result.(AudioLoadedMsg); !loaded {
-			_ = player.Close()
-		}
-	}()
-	if sfPath != "" {
-		player.SetSoundfontPath(sfPath)
-	}
-	player.SetTrackerBackend(trackerBackend)
-
-	// Stdin mode: load audio data from pipe
-	if filePath == "-" {
-		return loadAudioFromStdin(player, generation)
-	}
-
-	if err := player.OpenContext(ctx, filePath); err != nil {
-		logger.Error("Failed to load audio", "path", audiourl.Redact(filePath), "err", err)
-		return AudioLoadFailedMsg{Message: fmt.Sprintf("Failed to load audio: %v", err), Timer: 180, Generation: generation}
-	}
-	return AudioLoadedMsg{Player: player, Path: filePath, Generation: generation}
-}
-
-// loadAudioFromStdin reads audio data from os.Stdin and opens it via the player.
-// os.Stdin is only read when it's a pipe (not a terminal); BubbleTea uses
-// /dev/tty for terminal input so there is no conflict. Stdin is closed after
-// reading to prevent accidental reuse.
-func loadAudioFromStdin(player *audio.Player, generation int) tea.Msg {
-	// Check if stdin is a pipe (not a terminal)
-	info, err := os.Stdin.Stat()
-	if err != nil {
-		logger.Error("Failed to stat stdin", "err", err)
-		return AudioLoadFailedMsg{Message: "Failed to read stdin", Timer: 120, Generation: generation}
-	}
-	if info.Mode()&os.ModeNamedPipe == 0 && info.Mode()&os.ModeCharDevice != 0 {
-		return AudioLoadFailedMsg{
-			Message:    "stdin is a terminal; pipe audio data or provide a file path",
-			Timer:      180,
-			Generation: generation,
-		}
-	}
-
-	// Limit stdin read to 500 MB to prevent memory exhaustion from
-	// accidentally piped large files or /dev/zero.
-	const maxStdinSize = 500 * 1024 * 1024
-	data, err := io.ReadAll(io.LimitReader(os.Stdin, maxStdinSize+1))
-	_ = os.Stdin.Close()
-	if err != nil {
-		logger.Error("Failed to read stdin", "err", err)
-		return AudioLoadFailedMsg{Message: fmt.Sprintf("Failed to read stdin: %v", err), Timer: 120, Generation: generation}
-	}
-	if len(data) > maxStdinSize {
-		return AudioLoadFailedMsg{
-			Message:    "Stdin input exceeds 500 MB limit",
-			Timer:      180,
-			Generation: generation,
-		}
-	}
-
-	if err := player.OpenReader("stdin", data); err != nil {
-		logger.Error("Failed to load audio from stdin", "err", err)
-		return AudioLoadFailedMsg{Message: fmt.Sprintf("Failed to load from stdin: %v", err), Timer: 180, Generation: generation}
-	}
-
-	return AudioLoadedMsg{Player: player, Path: "stdin", Generation: generation}
+	return nil
 }

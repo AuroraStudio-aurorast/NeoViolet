@@ -11,6 +11,8 @@ import (
 func init() {
 	registerFormat(formatHandler{
 		extensions: []string{".opus"},
+		mimeTypes:  []string{"audio/opus"},
+		probe:      probeOgg,
 		decodeSeeker: func(r io.ReadSeeker) (beep.StreamSeekCloser, beep.Format, error) {
 			return opusstream.DecodeOGG(r)
 		},

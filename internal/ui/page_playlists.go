@@ -6,7 +6,7 @@ import (
 
 func (m *Model) renderPlaylists(c *pageCanvas, focused bool) {
 	p := m.pages
-	entries := m.session.entries
+	entries := m.session.Entries
 	if p.saved {
 		m.renderCollections(c, focused)
 		return
@@ -41,9 +41,9 @@ func (m *Model) renderPlaylists(c *pageCanvas, focused bool) {
 	start := p.viewports.queue.start(cursor, len(entries), slots)
 	for n, entry := range entries[start:min(len(entries), start+slots)] {
 		i, y := start+n, 4+n*stride
-		track := entry.track
+		track := entry.Track
 		marker := "○"
-		if entry.id == m.session.current {
+		if entry.ID == m.session.Current {
 			marker = "◆"
 		}
 		c.label(y, 2, marker)
@@ -51,7 +51,7 @@ func (m *Model) renderPlaylists(c *pageCanvas, focused bool) {
 		if stride > 1 {
 			c.dim(y+1, 2, "│")
 			state := "Queued"
-			if entry.id == m.session.current {
+			if entry.ID == m.session.Current {
 				state = "Playing now"
 			}
 			if track.Artist != "" {

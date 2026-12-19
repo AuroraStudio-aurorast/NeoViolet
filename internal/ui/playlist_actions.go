@@ -5,14 +5,16 @@ import (
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playlist"
 )
 
 func (m *Model) queueTracks() []library.Track {
-	tracks := make([]library.Track, 0, len(m.session.entries))
-	for _, entry := range m.session.entries {
-		tracks = append(tracks, entry.track)
+	tracks := make([]library.Track, 0, len(m.session.Entries))
+	for _, entry := range m.session.Entries {
+		tracks = append(tracks, entry.Track)
 	}
 	return tracks
 }
@@ -52,7 +54,7 @@ func (m *Model) submitPlaylistName() tea.Cmd {
 		m.Error.Set(err.Error(), 120)
 		return nil
 	}
-	snapshot := slices.Clone(m.playlists.lists)
+	snapshot := slices.Clone(m.playlists.Lists)
 	if editor.purpose == "playlist_rename" {
 		for i := range snapshot {
 			if snapshot[i].ID == editor.playlistID {
@@ -75,15 +77,10 @@ func (m *Model) playSavedPlaylist(index int) tea.Cmd {
 		m.Info.Set("This playlist is empty; A adds the session queue", 90)
 		return nil
 	}
-	entries := make([]queueEntry, 0, len(list.Tracks))
-	for _, track := range list.Tracks {
-		entries = append(entries, m.newQueueEntry(track))
-	}
-	index = max(0, min(index, len(entries)-1))
-	return m.requestQueueLoad(entries[index], entries, true)
+	return m.selectTracks(list.Tracks, index)
 }
 func (m *Model) appendSavedPlaylist() {
-	if m.queueIntent != nil && m.queueIntent.replace && m.queueIntent.generation == m.loadGeneration {
+	if m.queueIntent != nil && m.queueIntent.Replace && m.queueIntent.Generation == m.loadGeneration {
 		m.Info.Set("Wait for the new session queue to finish loading, then append", 120)
 		return
 	}
@@ -94,8 +91,9 @@ func (m *Model) appendSavedPlaylist() {
 	if list == nil {
 		return
 	}
-	for _, track := range list.Tracks {
-		m.appendQueue(track)
+	if r := m.send(playback.Command{Kind: playback.Append, Tracks: list.Tracks}); r.Err != nil {
+		m.Error.Set(r.Err.Error(), 120)
+		return
 	}
 	m.Info.Set(fmt.Sprintf("Appended %d tracks to session queue", len(list.Tracks)), 90)
 }
@@ -107,7 +105,7 @@ func (m *Model) changePlaylist(action string, delta int) tea.Cmd {
 	if selected == nil {
 		return nil
 	}
-	snapshot := slices.Clone(m.playlists.lists)
+	snapshot := slices.Clone(m.playlists.Lists)
 	list := &snapshot[m.pages.collection]
 	index := m.pages.savedTrack
 	var added []library.Track

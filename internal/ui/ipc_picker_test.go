@@ -41,7 +41,7 @@ func TestAudioPickerCancellationFailureAndStaleRepliesPreserveTrack(t *testing.T
 	m, conn, decoder := ipcModel(t)
 	requestIPC(t, m, conn, `{"type":"client_hello","client":"neoviolet-gui","protocol":1,"capabilities":["audio_file_picker"]}`)
 	player := &mockPlayer{playing: true}
-	m.Audio.Player = player
+	mountPlayer(m, player)
 	for _, status := range []string{"cancelled", "failed", "selected"} {
 		m.Error.Message = ""
 		runOpen(m, invocation{})
@@ -53,7 +53,7 @@ func TestAudioPickerCancellationFailureAndStaleRepliesPreserveTrack(t *testing.T
 		requestIPC(t, m, conn, `{"type":"file_picked","purpose":"audio","request_id":"obsolete","status":"selected","path":"/tmp/ignored.flac"}`)
 		raw := fmt.Sprintf(`{"type":"file_picked","purpose":"audio","request_id":%q,"status":%q,"path":"/tmp/invalid.txt","error":"Picker unavailable"}`, id, status)
 		requestIPC(t, m, conn, raw)
-		if m.Loading || m.Audio.Player != player || player.closeCalled {
+		if m.Loading || core(m).Player != player || player.closeCalled {
 			t.Fatal("cancelled, failed or invalid selection replaced current track")
 		}
 		if status == "cancelled" && m.Error.Message != "" {

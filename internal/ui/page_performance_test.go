@@ -20,7 +20,7 @@ func benchmarkPageModel(count int) *Model {
 	cfg.IconTheme = "fallback"
 	cfg.Library.Roots = []string{"/music"}
 	cfg.Lyrics.Panel.Mode = config.PanelModeOff
-	m := NewModel("", &cfg)
+	m := newTestModel("", &cfg)
 	m.UI.Width, m.UI.Height, m.UI.Focus = 120, 30, FocusContent
 	tracks := make([]library.Track, count)
 	for i := range tracks {
@@ -69,7 +69,7 @@ func BenchmarkTabFrame(b *testing.B) {
 			m.UI.ActiveTab = tab
 			if tab == 1 {
 				for _, track := range m.libraryTracks {
-					m.session.entries = append(m.session.entries, m.newQueueEntry(track))
+					m.session.Entries = append(m.session.Entries, m.newQueueEntry(track))
 				}
 			}
 			b.ReportAllocs()
@@ -171,8 +171,8 @@ func TestSizedPageContentPreservesCellsAndStyles(t *testing.T) {
 				m.pages.quitSettings = true
 			case "saved":
 				m.UI.ActiveTab = 1
-				m.pages.saved, m.pages.detail, m.playlists.loaded = true, true, true
-				m.playlists.lists = []playlist.List{{ID: "list", Name: "界e\u0301", Tracks: m.libraryTracks}}
+				m.pages.saved, m.pages.detail, m.playlists.Loaded = true, true, true
+				m.playlists.Lists = []playlist.List{{ID: "list", Name: "界e\u0301", Tracks: m.libraryTracks}}
 			}
 			plan := m.layoutPlan()
 			body := renderTabPage(m, plan)

@@ -9,7 +9,7 @@ import (
 )
 
 func init() {
-	RegisterParser("lys", &lysParser{})
+	RegisterParser(FormatDescriptor{Name: "lys", DisplayName: "Lyricify Syllable File", Source: Sidecar, Extensions: []string{".lys"}, LyricParser: &lysParser{}})
 }
 
 type lysParser struct{}
@@ -41,10 +41,6 @@ func propertyToAgent(property int) string {
 		return "v2"
 	}
 	return "v1"
-}
-
-func (p *lysParser) FindSidecar(audioPath string) string {
-	return findSidecarWithExt(audioPath, ".lys")
 }
 
 func (p *lysParser) Parse(r io.Reader, sourcePath string) (*Data, error) {

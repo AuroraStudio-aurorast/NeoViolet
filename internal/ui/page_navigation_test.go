@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playlist"
@@ -34,19 +35,19 @@ func TestPageBoundaryKeysReachActualListEnds(t *testing.T) {
 			case "collections", "empty-collections", "tracks", "empty-tracks":
 				m.UI.ActiveTab = 1
 				m.pages.saved = true
-				m.playlists.loaded = true
+				m.playlists.Loaded = true
 				cursor = &m.pages.collection
 				if kind == "collections" {
 					for i := range 5000 {
-						m.playlists.lists = append(m.playlists.lists, playlist.List{ID: fmt.Sprint(i), Name: "List"})
+						m.playlists.Lists = append(m.playlists.Lists, playlist.List{ID: fmt.Sprint(i), Name: "List"})
 					}
 				}
 				if kind == "tracks" || kind == "empty-tracks" {
 					m.pages.detail = true
 					cursor = &m.pages.savedTrack
-					m.playlists.lists = []playlist.List{{ID: "list", Name: "List", Tracks: tracks}}
+					m.playlists.Lists = []playlist.List{{ID: "list", Name: "List", Tracks: tracks}}
 					if kind == "empty-tracks" {
-						m.playlists.lists[0].Tracks = nil
+						m.playlists.Lists[0].Tracks = nil
 					}
 				}
 			case "effects":
@@ -111,14 +112,14 @@ func TestSessionQueueOrderRemoveAndUndo(t *testing.T) {
 	m.UI.ActiveTab = 1
 	m.appendQueue(library.Track{Path: "duplicate.wav", Title: "D"})
 	pageKey(m, tea.KeyDown, "")
-	id := m.session.entries[1].id
+	id := m.session.Entries[1].ID
 	pageKey(m, 'J', "J")
-	if m.session.entries[2].id != id {
+	if m.session.Entries[2].ID != id {
 		t.Fatal("reordering lost identity")
 	}
 	pageKey(m, 'd', "d")
 	pageKey(m, 'u', "u")
-	if len(m.session.entries) != 4 || m.session.entries[2].id != id {
+	if len(m.session.Entries) != 4 || m.session.Entries[2].ID != id {
 		t.Fatal("undo lost position")
 	}
 	for range 6 {
@@ -128,7 +129,7 @@ func TestSessionQueueOrderRemoveAndUndo(t *testing.T) {
 		t.Fatal("empty state missing")
 	}
 	pageKey(m, 'u', "u")
-	if len(m.session.entries) != 1 {
+	if len(m.session.Entries) != 1 {
 		t.Fatal("undo from empty failed")
 	}
 }
@@ -153,14 +154,14 @@ func TestSessionEffectsAreBoundedAndResetLocally(t *testing.T) {
 		t.Fatal("sample pan exceeded its channel range")
 	}
 	pageKey(m, 'r', "r")
-	if m.pages.effects.Pan != 0 || m.Audio.Player != nil {
+	if m.pages.effects.Pan != 0 || core(m).Player != nil {
 		t.Fatal("reset did not remain a presentation operation")
 	}
 }
 
 func TestSampleFormatPickerOrdersAndCancelsWithoutSaving(t *testing.T) {
 	cfg := config.DefaultConfig()
-	m := NewModel("", &cfg)
+	m := newTestModel("", &cfg)
 	m.UI.Focus = FocusContent
 	m.UI.ActiveTab = 3
 	pageKey(m, '2', "2")
@@ -182,7 +183,7 @@ func TestSampleFormatPickerOrdersAndCancelsWithoutSaving(t *testing.T) {
 
 func TestSampleFormatPickerCancelDiscardsChanges(t *testing.T) {
 	cfg := config.DefaultConfig()
-	m := NewModel("", &cfg)
+	m := newTestModel("", &cfg)
 	m.UI.Focus = FocusContent
 	m.UI.ActiveTab = 3
 	pageKey(m, '2', "2")
