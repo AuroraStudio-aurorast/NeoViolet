@@ -282,7 +282,7 @@ func handlePaste(m *Model, content string) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.pageOwnsInput() {
-		if m.pages.editor != nil {
+		if m.pages.editor != nil && m.pages.confirmPlaylistSave == nil {
 			var cmd tea.Cmd
 			m.pages.editor.input, cmd = m.pages.editor.input.Update(tea.PasteMsg{Content: content})
 			return m, cmd

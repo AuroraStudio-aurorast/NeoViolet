@@ -198,10 +198,8 @@ func (m *Model) persistPlaylists(snapshot []playlist.List, selected string, adde
 		job.originalID = list.ID
 	}
 	job.originalCursor = m.pages.savedTrack
-	m.playlists.save = job
 	path := m.playlists.path
 	previous, unavailable := m.playlists.lists, m.playlists.unavailable
-	m.Info.Set("Saving playlist…", 90)
 	job.run = sync.OnceValue(func() playlistSavedMsg {
 		err := playlist.Save(path, job.snapshot)
 		msg := playlistSavedMsg{job: job, err: err}
@@ -210,6 +208,18 @@ func (m *Model) persistPlaylists(snapshot []playlist.List, selected string, adde
 		}
 		return msg
 	})
+	for _, track := range added {
+		if remoteAudioLocation(track.Path) && !canPersistURL(track.Path) {
+			m.pages.confirmPlaylistSave = job
+			return nil
+		}
+	}
+	return m.startPlaylistSave(job)
+}
+
+func (m *Model) startPlaylistSave(job *playlistSaveJob) tea.Cmd {
+	m.playlists.save = job
+	m.Info.Set("Saving playlist…", 90)
 	return func() tea.Msg { return job.run() }
 }
 func (m *Model) finishPlaylistSave(msg playlistSavedMsg) tea.Cmd {

@@ -421,3 +421,43 @@ func TestSavedRemoteSourcesAreRedactedOnlyForDisplay(t *testing.T) {
 		t.Fatal("redaction changed operational URL")
 	}
 }
+
+func TestPlaylistPrivateURLConfirmation(t *testing.T) {
+	for _, appendQueue := range []bool{false, true} {
+		m := savedFixture(t)
+		if appendQueue {
+			pageKey(m, 'v', "v")
+			pageKey(m, 'c', "c")
+			playlistResult(t, m, namePlaylist(t, m, "Online"))
+		}
+		track := m.pages.visible[0]
+		track.Path = "https://user:private@example.test/song?token=signed-value#part"
+		m.appendQueue(track)
+		request := func() tea.Cmd {
+			if appendQueue {
+				return pageKey(m, 'A', "A")
+			}
+			if m.pages.editor == nil {
+				pageKey(m, 's', "s")
+			}
+			return namePlaylist(t, m, "Online")
+		}
+		if request() != nil || m.playlists.save != nil {
+			t.Fatal("started saving a private URL without confirmation")
+		}
+		view := renderTabPage(m, layoutPlan{ContentInnerW: 70, ContentInnerH: 10})
+		if !strings.Contains(view, "plain text") || strings.Contains(view, "private") || strings.Contains(view, "signed-value") {
+			t.Fatalf("missing warning or exposed credentials: %s", view)
+		}
+		pageKey(m, tea.KeyEsc, "")
+		if m.playlists.save != nil || (!appendQueue && m.pages.editor == nil) {
+			t.Fatal("cancel saved the URL or discarded the name editor")
+		}
+		request()
+		playlistResult(t, m, pageKey(m, 'y', "y"))
+		got, err := playlist.Load(m.playlists.path)
+		if err != nil || len(got) != 1 || len(got[0].Tracks) != 1 || got[0].Tracks[0].Path != track.Path {
+			t.Fatalf("confirmed save did not preserve source: %v", err)
+		}
+	}
+}
