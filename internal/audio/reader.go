@@ -29,6 +29,10 @@ func (p *Player) OpenReader(name string, data []byte) error {
 
 // OpenReaderContext prepares buffered input on behalf of a cancellable load.
 func (p *Player) OpenReaderContext(ctx context.Context, name string, data []byte) error {
+	return p.replaceSource(ctx, func(s *decodedSource, ctx context.Context) error { return s.openBytes(ctx, name, data) })
+}
+
+func (p *decodedSource) openBytes(ctx context.Context, name string, data []byte) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -37,9 +41,6 @@ func (p *Player) OpenReaderContext(ctx context.Context, name string, data []byte
 	if len(data) == 0 {
 		return fmt.Errorf("stdin is empty")
 	}
-
-	p.mu.Lock()
-	defer p.mu.Unlock()
 
 	ext, detectErr := p.decoder.DetectFormatFromBytes(data)
 	synthExt := ext
@@ -67,30 +68,27 @@ func (p *Player) OpenReaderContext(ctx context.Context, name string, data []byte
 		}
 		// Track for cleanup
 		p.tempFiles = append(p.tempFiles, tmpPath)
-		p.mu.Unlock()
-		err = p.OpenContext(ctx, tmpPath)
-		p.mu.Lock()
+		err = p.openPath(ctx, tmpPath)
 		// Override the path to "stdin" for display purposes
 		p.path = name
 		return err
 	}
 
-	// Standard audio formats: decode from memory
-	_ = p.closeStreamer()
+	// PCM-only callers do not need tags or cover art.
+	if p.tagReader != nil {
+		metaReader := bytes.NewReader(data)
+		metadata := p.tagReader.ReadFromSeeker(metaReader)
+		p.title = metadata.Title
+		p.artist = metadata.Artist
+		p.album = metadata.Album
 
-	// Read metadata from the buffer FIRST, before decoding.
-	// Use a separate reader so we never touch the decoder's internal reader.
-	metaReader := bytes.NewReader(data)
-	metadata := p.tagReader.ReadFromSeeker(metaReader)
-	p.title = metadata.Title
-	p.artist = metadata.Artist
-	p.album = metadata.Album
+		// Extract cover art from the buffer (using another reader).
+		coverReader := bytes.NewReader(data)
+		img, err := cover.ExtractFromReader(coverReader)
+		if err == nil {
+			p.coverImage = img
+		}
 
-	// Extract cover art from the buffer (using another reader).
-	coverReader := bytes.NewReader(data)
-	img, err := cover.ExtractFromReader(coverReader)
-	if err == nil {
-		p.coverImage = img
 	}
 
 	// Now decode — use its own fresh *bytes.Reader so the decoder has

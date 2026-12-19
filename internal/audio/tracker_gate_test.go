@@ -57,7 +57,7 @@ func TestGotrackerSupports(t *testing.T) {
 // audio device is opened. Pinning the backend makes the check independent of
 // whether libopenmpt happens to be installed, and the file never has to exist.
 func TestOpenTrackerSynthRefusesFormatTheEngineCannotDecode(t *testing.T) {
-	p := &Player{trackerBackend: "gotracker"}
+	p := &decodedSource{trackerBackend: "gotracker"}
 
 	err := p.openTrackerSynth(filepath.Join(t.TempDir(), "song.mptm"), ".it", 44100)
 	if err == nil {

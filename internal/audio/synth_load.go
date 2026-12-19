@@ -92,17 +92,10 @@ func gotrackerSupports(path string) error {
 
 const defaultSynthRate = 44100
 
-func (p *Player) openSynthetic(path, ext string) error {
+func (p *decodedSource) openSynthetic(path, ext string) error {
 	logger.Info("Opening synthetic", "path", path, "ext", ext)
 
-	_ = p.closeStreamer()
-
-	// Use the existing output rate when available. A different first track
-	// may still start later, so playback checks the actual rate again.
 	sr := p.synthRate
-	if sr == 0 {
-		sr = localSpeaker.sampleRate()
-	}
 	if sr == 0 {
 		sr = defaultSynthRate
 	}
@@ -121,7 +114,7 @@ func (p *Player) openSynthetic(path, ext string) error {
 	}
 }
 
-func (p *Player) openMIDISynth(path string, sr beep.SampleRate) error {
+func (p *decodedSource) openMIDISynth(path string, sr beep.SampleRate) error {
 	if p.sfPath == "" {
 		return fmt.Errorf("soundfont_path not configured for MIDI playback")
 	}
@@ -145,13 +138,11 @@ func (p *Player) openMIDISynth(path string, sr beep.SampleRate) error {
 	p.synthCtrl = mp
 	p.synthActive = true
 	p.path = path
-	p.isPaused = true
-	p.isPlaying = false
 
 	return nil
 }
 
-func (p *Player) openTrackerSynth(path, ext string, sr beep.SampleRate) error {
+func (p *decodedSource) openTrackerSynth(path, ext string, sr beep.SampleRate) error {
 	var ctrl synth.Controller
 	var err error
 
@@ -187,8 +178,6 @@ func (p *Player) openTrackerSynth(path, ext string, sr beep.SampleRate) error {
 	p.synthCtrl = ctrl
 	p.synthActive = true
 	p.path = path
-	p.isPaused = true
-	p.isPlaying = false
 
 	return nil
 }

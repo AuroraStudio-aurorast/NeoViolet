@@ -106,3 +106,22 @@ func TestPCMIndependentOfSpeaker(t *testing.T) {
 		t.Fatalf("offline rate changed with device: %d", r.SampleRate())
 	}
 }
+
+func TestFailedPreparationPreservesOpenSource(t *testing.T) {
+	p := NewPlayer()
+	defer func() { _ = p.Close() }()
+	if err := p.OpenReader("original", remoteWAV(t)); err != nil {
+		t.Fatal(err)
+	}
+	duration := p.Duration()
+	if err := p.OpenReader("broken", []byte("RIFFxxxxWAVE")); err == nil {
+		t.Fatal("truncated replacement was accepted")
+	}
+	if p.Path() != "original" || p.Duration() != duration || p.Title() != "original" {
+		t.Fatal("failed replacement discarded the active source")
+	}
+	var frames [2][2]float64
+	if n, _ := p.streamer.Stream(frames[:]); n != 2 || frames[0][0] != .125 {
+		t.Fatal("original decoder no longer usable")
+	}
+}

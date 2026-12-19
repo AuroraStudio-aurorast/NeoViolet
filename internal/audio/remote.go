@@ -62,16 +62,6 @@ func (c *remoteConn) Read(buf []byte) (int, error) {
 	return c.Conn.Read(buf)
 }
 
-func (p *Player) cancelRemote() {
-	p.remoteMu.Lock()
-	cancel := p.remoteCancel
-	p.remoteCancel = nil
-	p.remoteMu.Unlock()
-	if cancel != nil {
-		cancel()
-	}
-}
-
 type remoteRequestError struct{ cause error }
 
 func (e *remoteRequestError) Error() string {
@@ -86,9 +76,7 @@ func (e *remoteRequestError) Error() string {
 }
 func (e *remoteRequestError) Unwrap() error { return e.cause }
 
-func (p *Player) openURL(ctx context.Context, urlStr string) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+func (p *decodedSource) openURL(ctx context.Context, urlStr string) error {
 	logger.Info("Opening remote audio", "url", audiourl.Redact(urlStr))
 
 	u, ok := audiourl.Parse(urlStr)
@@ -99,11 +87,6 @@ func (p *Player) openURL(ctx context.Context, urlStr string) error {
 
 	ext := strings.ToLower(filepath.Ext(u.Path))
 
-	ctx, cancel := context.WithCancel(ctx)
-	p.remoteMu.Lock()
-	p.remoteCancel = cancel
-	p.remoteMu.Unlock()
-	defer p.cancelRemote()
 	client := newRemoteHTTPClient()
 	defer client.CloseIdleConnections()
 	// #nosec G704 -- the user explicitly chose this HTTP(S) audio URL for playback.
@@ -131,9 +114,6 @@ func (p *Player) openURL(ctx context.Context, urlStr string) error {
 		_ = resp.Body.Close()
 		return fmt.Errorf("remote playback of %s format is not supported", ext)
 	}
-
-	// Release the previous track before opening the next one.
-	_ = p.closeStreamer()
 
 	cache, err := downloadAudio(resp, maxRemoteAudioSize)
 	if err != nil {
@@ -168,7 +148,7 @@ func (p *Player) openURL(ctx context.Context, urlStr string) error {
 	logger.Info("Remote audio opened", "url", audiourl.Redact(urlStr), "format", format.SampleRate)
 
 	p.setupStreamer(streamer, format, cache, urlStr)
-	cache = nil // The player now owns the file.
+	cache = nil // The source now owns the file.
 
 	p.title = u.Host + u.EscapedPath()
 	if u.Path == "" {

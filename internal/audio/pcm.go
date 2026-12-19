@@ -6,6 +6,8 @@ import (
 	"os"
 
 	"github.com/gopxl/beep/v2"
+
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/format"
 )
 
 // PCMOptions selects the synthesis engines for MIDI and tracker sources.
@@ -17,7 +19,7 @@ type PCMOptions struct {
 // PCMReader owns a sequential stereo source before speaker resampling, DSP
 // and master volume. The caller must serialize reads and close the reader.
 type PCMReader struct {
-	owner  *Player
+	owner  *decodedSource
 	source beep.Streamer
 	pull   func([][2]float64) (int, bool)
 	rate   int
@@ -27,32 +29,32 @@ type PCMReader struct {
 // OpenPCM opens a local file or HTTP(S) URL under the normal download limits.
 // The context controls opening only. Close releases any cached media.
 func OpenPCM(ctx context.Context, path string, opts PCMOptions) (*PCMReader, error) {
-	return openPCM(ctx, opts, func(p *Player) error { return p.OpenContext(ctx, path) })
+	return openPCM(ctx, opts, func(p *decodedSource) error { return p.openPath(ctx, path) })
 }
 
 // OpenPCMBytes opens buffered input. Keep data unchanged until Close.
 func OpenPCMBytes(ctx context.Context, data []byte, opts PCMOptions) (*PCMReader, error) {
-	return openPCM(ctx, opts, func(p *Player) error { return p.OpenReaderContext(ctx, "stdin", data) })
+	return openPCM(ctx, opts, func(p *decodedSource) error { return p.openBytes(ctx, "stdin", data) })
 }
 
-func openPCM(ctx context.Context, opts PCMOptions, open func(*Player) error) (*PCMReader, error) {
+func openPCM(ctx context.Context, opts PCMOptions, open func(*decodedSource) error) (*PCMReader, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	p := NewPlayer()
+	p := &decodedSource{decoder: format.NewDecoder()}
 	p.sfPath, p.trackerBackend = opts.SoundfontPath, opts.TrackerBackend
 	p.synthRate = defaultSynthRate
 	if err := open(p); err != nil {
-		_ = p.Close()
+		_ = p.close()
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
-		_ = p.Close()
+		_ = p.close()
 		return nil, err
 	}
 	src, err := p.startPCM()
 	if err != nil {
-		_ = p.Close()
+		_ = p.close()
 		return nil, err
 	}
 	r := &PCMReader{owner: p, source: src, pull: src.Stream, rate: int(p.sourceRate())}
@@ -101,5 +103,5 @@ func (r *PCMReader) Close() error {
 	}
 	p := r.owner
 	r.owner, r.source, r.pull = nil, nil, nil
-	return p.Close()
+	return p.close()
 }
