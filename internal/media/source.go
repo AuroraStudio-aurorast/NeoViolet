@@ -62,6 +62,17 @@ func Buffer(name string, data []byte) (*Source, error) {
 // File is borrowed. It is nil for an in-memory input.
 func (s *Source) File() *os.File { return s.file }
 
+// ReadAt probes a header without moving the decoder cursor.
+func (s *Source) ReadAt(dst []byte, offset int64) (int, error) {
+	if s.file != nil {
+		return s.file.ReadAt(dst, offset)
+	}
+	if s.data == nil {
+		return 0, os.ErrClosed
+	}
+	return bytes.NewReader(s.data).ReadAt(dst, offset)
+}
+
 // Reader returns the file cursor or a fresh cursor over borrowed bytes.
 func (s *Source) Reader() io.ReadSeeker {
 	if s.file != nil {

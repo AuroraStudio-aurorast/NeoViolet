@@ -75,14 +75,19 @@ func (p *Source) OpenPath(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	ext, err := p.decoder.DetectFormatByMagic(input.File())
-	if err != nil {
-		ext = input.Extension
-		if input.Remote && !format.IsSupportedExt(ext) {
-			ext = format.MIMETypeToExt(input.MIME)
-		}
+	return p.OpenInput(ctx, input)
+}
+
+// OpenInput takes ownership of previously acquired media, even on failure.
+func (p *Source) OpenInput(ctx context.Context, input *media.Source) error {
+	p.Input = input
+	if err := ctx.Err(); err != nil {
+		return err
 	}
-	return p.openInput(ctx, input, ext, nil)
+	if _, err := input.Reader().Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	return p.openInput(ctx, input, format.DetectSource(input), nil)
 }
 
 // The source takes ownership even on failure. The preparation caller closes
