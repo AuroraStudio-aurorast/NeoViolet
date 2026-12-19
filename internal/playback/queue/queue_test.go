@@ -279,12 +279,33 @@ func TestSnapshotIsolation(t *testing.T) {
 
 func TestRandomEditsDuringPlayback(t *testing.T) {
 	r := rand.New(rand.NewPCG(12, 34)) // #nosec G404 -- repeatable edit sequence.
+	ops := make([]byte, 10000)
+	for n := range ops {
+		ops[n] = byte(r.Uint32() & 0xff)
+	}
+	checkQueueEdits(t, ops)
+}
+
+func FuzzQueueEdits(f *testing.F) {
+	f.Add([]byte{4, 8, 7, 5, 8, 9, 6})
+	f.Add([]byte{1, 1, 2, 8, 7, 1, 0})
+	f.Add([]byte{5, 8, 8, 6, 8, 6, 8, 7})
+	f.Fuzz(func(t *testing.T, ops []byte) {
+		// A long append-only input would make identity checks quadratic.
+		checkQueueEdits(t, ops[:min(len(ops), 512)])
+	})
+}
+
+func checkQueueEdits(t *testing.T, ops []byte) {
+	t.Helper()
 	mode := Order
 	q := loaded(mode)
+	random := rand.New(rand.NewPCG(1, 2)) // #nosec G404 -- replay shuffle choices from fuzz cases.
 	var pending *Intent
-	for n := range 10000 {
-		index := r.IntN(len(q.Entries)+3) - 1
-		switch r.IntN(10) {
+	for n, op := range ops {
+		arg := int(op) / 12
+		index := arg%(len(q.Entries)+2) - 1
+		switch op % 12 {
 		case 0:
 			q.Append(tracks[0], pending)
 		case 1:
@@ -292,15 +313,16 @@ func TestRandomEditsDuringPlayback(t *testing.T) {
 		case 2:
 			q.Undo(pending)
 		case 3:
-			q.Move(index, r.IntN(3)-1)
+			q.Move(index, arg%3-1)
 		case 4:
 			pending = q.Select(tracks, index)
 		case 5:
-			mode = []string{Shuffle, Order, RepeatOne}[r.IntN(3)]
+			mode = []string{Shuffle, Order, RepeatOne}[arg%3]
 			q.ResetShuffle(pending)
+			q.Shuffle.Random = random
 		case 6:
 			if pending != nil {
-				q.Fail(pending, r.IntN(2) == 1)
+				q.Fail(pending, arg%2 == 0)
 				pending = nil
 			}
 		case 7:
@@ -308,9 +330,21 @@ func TestRandomEditsDuringPlayback(t *testing.T) {
 				q.Accept(pending, pending.Track, mode)
 				pending = nil
 			}
-		default:
-			if next, _ := q.Step(2*r.IntN(2)-1, mode, pending); next != nil {
+		case 8, 9:
+			if next, _ := q.Step(1-2*int(op%2), mode, pending); next != nil {
 				pending = next
+			}
+		case 10:
+			if pending == nil {
+				next, rewind, _ := q.Advance(mode)
+				if rewind != (mode == RepeatOne && q.Current != 0) || (rewind && next != nil) {
+					t.Fatalf("edit %d invalid EOF decision", n)
+				}
+				pending = next
+			}
+		case 11:
+			if index >= 0 && index < len(q.Entries) {
+				pending = Load(q.Entries[index], nil, false)
 			}
 		}
 		live := map[uint64]bool{}
@@ -323,8 +357,49 @@ func TestRandomEditsDuringPlayback(t *testing.T) {
 		if (q.Current != 0 && (!live[q.Current] || q.Detached != 0)) || live[q.Detached] || (q.DetachedNext != 0 && !live[q.DetachedNext]) || q.CurrentIndex() != Index(q.Entries, q.Current) {
 			t.Fatalf("edit %d inconsistent queue %+v", n, q)
 		}
+		if len(q.Shuffle.History) > ShuffleHistoryLimit || (len(q.Shuffle.History) > 0 && (q.Shuffle.Cursor < 0 || q.Shuffle.Cursor >= len(q.Shuffle.History) || q.Shuffle.History[q.Shuffle.Cursor] != q.Shuffle.Heard)) {
+			t.Fatalf("edit %d inconsistent history %+v", n, q.Shuffle)
+		}
+		if pending != nil && pending.Replace && Index(pending.Replacement, pending.Entry) < 0 {
+			t.Fatalf("edit %d pending target missing from replacement", n)
+		}
 		if pending != nil && !pending.Replace && (pending.Detached == live[pending.Entry] || (pending.DetachedNext != 0 && !live[pending.DetachedNext])) {
 			t.Fatalf("edit %d inconsistent pending %+v", n, pending)
+		}
+	}
+}
+
+func TestModeOrderAndInvalidNavigation(t *testing.T) {
+	modes := Modes()
+	modes[0] = ""
+	if !slices.Equal(Modes(), []string{"order", "repeat_one", "shuffle"}) {
+		t.Fatal("caller mutated cycling order")
+	}
+	q := loaded(Shuffle)
+	for _, delta := range []int{-2, 0, 2} {
+		next, exhausted := q.Step(delta, Shuffle, nil)
+		if next.Clone() != nil || exhausted {
+			t.Fatalf("invalid step %d changed playback", delta)
+		}
+	}
+}
+
+func TestShuffleOnlyHeardEntryLeftInBag(t *testing.T) {
+	// Walking history can revisit the one unplayed item left in a fresh
+	// round. Prefer any unheard reservation before starting the next round.
+	for _, reserved := range []bool{false, true} {
+		q := loaded(Shuffle)
+		other, last := q.Entries[1].ID, q.Entries[2].ID
+		q.Shuffle.Bag = []uint64{q.Current}
+		q.Shuffle.Played = []uint64{last}
+		if reserved {
+			q.Shuffle.Pending = []uint64{other}
+		} else {
+			q.Shuffle.Played = append(q.Shuffle.Played, other)
+		}
+		next := step(t, q, 1, Shuffle, nil)
+		if next.Entry == q.Current || (reserved && next.Entry != other) {
+			t.Fatalf("reservation=%t chose entry %d", reserved, next.Entry)
 		}
 	}
 }

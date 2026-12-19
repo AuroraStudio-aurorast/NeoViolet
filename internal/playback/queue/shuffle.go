@@ -192,7 +192,7 @@ func (q *Queue) stepShuffle(delta int, intent *Intent) (*Intent, bool) {
 		current = intent.Entry
 		if intent.Replace {
 			entries, replace = intent.Replacement, true
-			state = ShuffleState{}
+			state = ShuffleState{Random: state.Random}
 			state.init(0)
 		}
 		if intent.Shuffle != nil {
@@ -253,7 +253,9 @@ func (q *Queue) acceptShuffle(intent *Intent, mode string) {
 	case intent != nil && intent.Shuffle != nil:
 		q.Shuffle = *intent.Shuffle
 	case intent == nil || intent.Replace:
-		q.Shuffle = ShuffleState{}
+		// Keep the random source independent of session history so that
+		// seeded playback stays reproducible across replacements.
+		q.Shuffle = ShuffleState{Random: q.Shuffle.Random}
 	default:
 		q.Shuffle.HistoryTarget = false
 	}
