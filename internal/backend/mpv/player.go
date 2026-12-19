@@ -56,7 +56,7 @@ func (p *player) Artist() string          { return p.tags.Artist }
 func (p *player) Album() string           { return p.tags.Album }
 func (p *player) CoverImage() image.Image { return p.tags.Artwork }
 
-// OpenContext attempts the original local file first. Online media stays
+// OpenContext respects explicit synthesis choices. Online media stays
 // under NeoViolet's download limits and never exposes a URL to mpv.
 func (p *player) OpenContext(ctx context.Context, path string) error {
 	if err := ctx.Err(); err != nil {
@@ -116,6 +116,11 @@ func (p *player) open(ctx context.Context, input *media.Source, buffered bool) e
 		_ = input.Close()
 		return err
 	}
+	// A native decoder cannot apply NeoViolet's SoundFont or tracker
+	// selection. Keep the default native-first path for all other sources.
+	if !input.Remote && p.useLocalSynth(format.DetectSource(input)) {
+		return p.render(ctx, input)
+	}
 	args := p.args
 	if buffered {
 		args = append([]string{"--demuxer-lavf-o=protocol_whitelist=none"}, args...)
@@ -129,6 +134,17 @@ func (p *player) open(ctx context.Context, input *media.Source, buffered bool) e
 		_ = input.Close()
 		return err
 	}
+	return p.render(ctx, input)
+}
+
+func (p *player) useLocalSynth(ext string) bool {
+	if ext == ".mid" || ext == ".midi" {
+		return p.options.SoundfontPath != ""
+	}
+	return p.options.TrackerBackend != "" && p.options.TrackerBackend != "auto" && format.IsSyntheticFormat(ext)
+}
+
+func (p *player) render(ctx context.Context, input *media.Source) error {
 	// Keep the original source's remote limits and reuse the download.
 	r, err := pcm.OpenSource(ctx, input, p.options)
 	if err != nil {

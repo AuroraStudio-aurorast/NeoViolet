@@ -148,3 +148,28 @@ func TestBufferedFallbackPreservesMetadata(t *testing.T) {
 	}
 	until(t, func() bool { return p.Position() > 0 })
 }
+
+func TestExplicitTrackerRenderer(t *testing.T) {
+	p := realPlayer(t)
+	p.options.TrackerBackend = "gotracker"
+	path := filepath.Join("..", "..", "audio", "synth", "testdata", "minimal.mod")
+	if err := p.OpenContext(t.Context(), path); err != nil {
+		t.Fatal(err)
+	}
+	if p.delivery == nil || p.Path() != path || p.Duration() <= 0 {
+		t.Fatal("explicit tracker preference did not reach the PCM renderer")
+	}
+}
+
+func TestNativeFirstUnlessSynthesisConfigured(t *testing.T) {
+	p := &player{}
+	p.options.TrackerBackend = "auto"
+	if p.useLocalSynth(".mid") || p.useLocalSynth(".mod") {
+		t.Fatal("default should let mpv try native playback")
+	}
+	p.options.SoundfontPath = "custom.sf2"
+	p.options.TrackerBackend = "openmpt"
+	if !p.useLocalSynth(".mid") || !p.useLocalSynth(".midi") || !p.useLocalSynth(".mod") || p.useLocalSynth(".wav") || p.useLocalSynth(".unknown") {
+		t.Fatal("unexpected synthesis routing")
+	}
+}
