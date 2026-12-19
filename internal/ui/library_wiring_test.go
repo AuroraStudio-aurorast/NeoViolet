@@ -60,8 +60,10 @@ func TestLibraryScanStaleResultAndRescanDoNotResetQueue(t *testing.T) {
 	pageKey(m, tea.KeyEnter, "")
 	acceptQueueLoad(t, m)
 	previous := m.session.Current
-	m.scanGeneration = 2
-	_, _ = m.Update(libraryScannedMsg{generation: 1, result: library.Result{Tracks: []library.Track{{Title: "stale"}}}})
+	old := m.scanner.Rescan([]string{t.TempDir()}, true)
+	m.scanner.Rescan([]string{t.TempDir()}, true)
+	defer m.scanner.Cancel()
+	_, _ = m.Update(libraryScannedMsg{scan: old, result: library.Result{Tracks: []library.Track{{Title: "stale"}}}})
 	if m.libraryTracks[0].Title == "stale" {
 		t.Fatal("stale scan installed")
 	}
@@ -84,9 +86,8 @@ func TestLibraryScanCancellationDoesNotReplaceExistingSnapshot(t *testing.T) {
 	m := queueFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	m.scanGeneration = 3
-	m.scanCancel = cancel
-	_, _ = m.Update(libraryScannedMsg{generation: 3, err: ctx.Err()})
+	scan := m.scanner.Rescan([]string{t.TempDir()}, false)
+	_, _ = m.Update(libraryScannedMsg{scan: scan, err: ctx.Err()})
 	if len(m.libraryTracks) != 3 {
 		t.Fatal("canceled scan discarded previous snapshot")
 	}
@@ -199,9 +200,7 @@ func TestLibraryRootsStayStructuredAndTriggerScanAfterSave(t *testing.T) {
 	if len(m.Config.Library.Roots) != 2 || m.Config.Library.Roots[1] != second || scan == nil || !m.scanning {
 		t.Fatal("saved roots did not start scan")
 	}
-	if m.scanCancel != nil {
-		m.scanCancel()
-	}
+	m.scanner.Cancel()
 }
 
 func TestLibraryDirectoryPickerAddsCommaPathToDraft(t *testing.T) {
@@ -226,9 +225,7 @@ func TestLibraryDirectoryPickerAddsCommaPathToDraft(t *testing.T) {
 	pageKey(m, tea.KeyEscape, "")
 	cmd := pageKey(m, 's', "s")
 	_, _ = m.Update(cmd())
-	if m.scanCancel != nil {
-		m.scanCancel()
-	}
+	m.scanner.Cancel()
 	loaded, err := config.Load()
 	if err != nil || len(loaded.Library.Roots) != 1 || loaded.Library.Roots[0] != dir {
 		t.Fatal("roots lost after restart")
