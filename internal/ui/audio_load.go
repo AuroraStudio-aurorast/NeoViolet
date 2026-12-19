@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 )
 
@@ -110,7 +111,7 @@ func loadAudio(filePath, sfPath, trackerBackend string, generation int) tea.Msg 
 }
 
 func loadAudioContext(ctx context.Context, filePath, sfPath, trackerBackend string, generation int) (result tea.Msg) {
-	logger.Info("Loading audio file", "path", audio.RedactSource(filePath))
+	logger.Info("Loading audio file", "path", audiourl.Redact(filePath))
 	player := audio.NewPlayer()
 	defer func() {
 		if _, loaded := result.(AudioLoadedMsg); !loaded {
@@ -128,7 +129,7 @@ func loadAudioContext(ctx context.Context, filePath, sfPath, trackerBackend stri
 	}
 
 	if err := player.OpenContext(ctx, filePath); err != nil {
-		logger.Error("Failed to load audio", "path", audio.RedactSource(filePath), "err", err)
+		logger.Error("Failed to load audio", "path", audiourl.Redact(filePath), "err", err)
 		return AudioLoadFailedMsg{Message: fmt.Sprintf("Failed to load audio: %v", err), Timer: 180, Generation: generation}
 	}
 	return AudioLoadedMsg{Player: player, Path: filePath, Generation: generation}

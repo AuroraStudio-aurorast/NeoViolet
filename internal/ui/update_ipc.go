@@ -7,7 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 )
@@ -113,7 +113,7 @@ func (m *Model) ipcRequest(message ipc.Message) (tea.Cmd, error) {
 		m.pushIPCState(true)
 		m.pushGUIPreferences()
 	case "open_picker":
-		if message.Purpose != "audio" || !m.ipcAudioPicker || m.pages == nil || m.pages.editor != nil || m.pages.picker != "" || m.pages.browser != nil || m.pages.rootEditor || m.pages.quitSettings || m.pages.confirmPlaylistSave != nil || m.pages.deletePlaylist != "" || m.UI.Mode == ModeCommand {
+		if message.Purpose != "audio" || !m.ipcAudioPicker || m.pages == nil || m.pages.hasActiveInput() || m.UI.Mode == ModeCommand {
 			return nil, fmt.Errorf("finish the current input before opening a file chooser")
 		}
 		return m.openFilePicker("audio", -1, ""), nil
@@ -123,7 +123,7 @@ func (m *Model) ipcRequest(message ipc.Message) (tea.Cmd, error) {
 		return m.saveGUIPreference(message)
 	case "open":
 		if !validOpenLocation(message.Path) {
-			return nil, fmt.Errorf("invalid or unsupported audio source: %s", audio.RedactSource(message.Path))
+			return nil, fmt.Errorf("invalid or unsupported audio source: %s", audiourl.Redact(message.Path))
 		}
 		_, cmd := handleLoadTrack(m, LoadTrackMsg{Path: message.Path})
 		m.ipcPendingOpen = &ipcOpenRequest{id: message.RequestID, session: m.ipcSession}

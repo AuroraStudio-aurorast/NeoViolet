@@ -17,6 +17,7 @@ import (
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/format"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/synth"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 )
 
@@ -147,9 +148,9 @@ func (p *Player) Open(path string) error {
 // OpenContext loads a source and lets callers cancel remote requests and decoding.
 func (p *Player) OpenContext(ctx context.Context, path string) error {
 	p.cancelRemote()
-	logger.Debug("Player.Open", "path", RedactSource(path))
+	logger.Debug("Player.Open", "path", audiourl.Redact(path))
 
-	if LooksLikeRemoteSource(path) {
+	if audiourl.IsHTTP(path) {
 		return p.openURL(ctx, path)
 	}
 

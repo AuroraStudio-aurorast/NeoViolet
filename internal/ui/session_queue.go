@@ -2,13 +2,13 @@ package ui
 
 import (
 	"fmt"
-	"net/url"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
 )
@@ -137,10 +137,8 @@ func (m *Model) acceptQueueTrack(path string) {
 		}
 	} else {
 		sourcePath := path
-		if remoteAudioLocation(path) {
-			if parsed, err := url.Parse(path); err == nil {
-				sourcePath = parsed.Path
-			}
+		if parsed, ok := audiourl.Parse(path); ok {
+			sourcePath = parsed.Path
 		}
 		track := library.Track{Path: path, Title: m.Audio.CurrentSong, Artist: m.Audio.Artist, Album: m.Audio.Album, Duration: m.Audio.Duration, Format: strings.ToUpper(strings.TrimPrefix(filepath.Ext(sourcePath), "."))}
 		entry := m.newQueueEntry(track)

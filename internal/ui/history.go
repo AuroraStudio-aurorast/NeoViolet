@@ -1,11 +1,11 @@
 package ui
 
 import (
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 )
@@ -108,17 +108,12 @@ func saveHistory(m *Model) {
 // canPersistCommand skips malformed URLs as well as URLs with credentials.
 func canPersistCommand(command string) bool {
 	inv, ok := parseInvocation(command)
-	if !ok || !remoteAudioLocation(inv.Rest) {
+	if !ok {
 		return true
 	}
 	spec, known := commandLookup(inv.Name)
 	if !known || spec.Name != "open" {
 		return true
 	}
-	return canPersistURL(inv.Rest)
-}
-
-func canPersistURL(source string) bool {
-	u, err := url.Parse(strings.TrimSpace(source))
-	return err == nil && u.Hostname() != "" && u.User == nil && u.RawQuery == "" && u.Fragment == ""
+	return !audiourl.Sensitive(strings.TrimSpace(inv.Rest))
 }

@@ -46,7 +46,7 @@ func TestGUISettingsNavigationPreservesDraftAndPlayback(t *testing.T) {
 }
 
 func TestGUISettingsNavigationDoesNotDiscardActiveInteraction(t *testing.T) {
-	for _, interaction := range []string{"editor", "picker", "browser", "folders", "quit", "delete", "save", "command", "native-picker", "playlist-save"} {
+	for _, interaction := range []string{"editor", "picker", "browser", "folders", "quit", "delete", "save", "command", "native-picker", "playlist-confirm", "playlist-save"} {
 		t.Run(interaction, func(t *testing.T) {
 			m := wiredSettingsModel(t)
 			m.UI.ActiveTab = 0
@@ -69,6 +69,8 @@ func TestGUISettingsNavigationDoesNotDiscardActiveInteraction(t *testing.T) {
 				m.UI.Mode = ModeCommand
 			case "native-picker":
 				m.ipcPickerID = "audio-1"
+			case "playlist-confirm":
+				m.pages.confirmPlaylistSave = &playlistSaveJob{}
 			case "playlist-save":
 				m.playlists.save = &playlistSaveJob{}
 			}

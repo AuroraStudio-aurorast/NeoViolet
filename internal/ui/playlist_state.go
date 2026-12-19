@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playlist"
@@ -95,7 +96,7 @@ func playlistAvailability(lists []playlist.List) map[string]string {
 	for _, list := range lists {
 		for _, track := range list.Tracks {
 			path := track.Path
-			if checked[path] || remoteAudioLocation(path) {
+			if checked[path] || audiourl.IsHTTP(path) {
 				continue
 			}
 			checked[path] = true
@@ -125,7 +126,7 @@ func playlistAddedAvailability(previous []playlist.List, added []library.Track, 
 	}
 	paths := make(map[string]bool, len(added))
 	for _, track := range added {
-		if !remoteAudioLocation(track.Path) {
+		if !audiourl.IsHTTP(track.Path) {
 			paths[track.Path] = true
 		}
 	}
@@ -209,7 +210,7 @@ func (m *Model) persistPlaylists(snapshot []playlist.List, selected string, adde
 		return msg
 	})
 	for _, track := range added {
-		if remoteAudioLocation(track.Path) && !canPersistURL(track.Path) {
+		if audiourl.Sensitive(track.Path) {
 			m.pages.confirmPlaylistSave = job
 			return nil
 		}

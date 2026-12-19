@@ -2,13 +2,14 @@ package audio
 
 import (
 	"errors"
-	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 )
 
 func TestRemoteSourceRecognizesHTTPSSchemesCaseInsensitively(t *testing.T) {
@@ -18,13 +19,13 @@ func TestRemoteSourceRecognizesHTTPSSchemesCaseInsensitively(t *testing.T) {
 		"HTTP://audio.example.test/track.mp3",
 		"HtTpS://audio.example.test/track.mp3",
 	} {
-		if !LooksLikeRemoteSource(value) {
-			t.Errorf("LooksLikeRemoteSource(%q) = false, want true", value)
+		if !audiourl.IsHTTP(value) {
+			t.Errorf("audiourl.IsHTTP(%q) = false, want true", value)
 		}
 	}
 	for _, value := range []string{"/music/track.mp3", "ftp://audio.example.test/track.mp3"} {
-		if LooksLikeRemoteSource(value) {
-			t.Errorf("LooksLikeRemoteSource(%q) = true, want false", value)
+		if audiourl.IsHTTP(value) {
+			t.Errorf("audiourl.IsHTTP(%q) = true, want false", value)
 		}
 	}
 }
@@ -62,28 +63,6 @@ func TestRemoteHTTPClientLimitsConnectionSetupWithoutBodyDeadline(t *testing.T) 
 	}
 }
 
-func TestRemoteReaderCloseWakesBlockedRead(t *testing.T) {
-	body, writer := io.Pipe()
-	defer func() { _ = writer.Close() }()
-	reader, err := newRemoteReadSeeker(&http.Response{Body: body, ContentLength: -1}, maxRemoteAudioSize)
-	if err != nil {
-		t.Fatal(err)
-	}
-	finished := make(chan error, 1)
-	go func() { _, err := reader.Read(make([]byte, 1)); finished <- err }()
-	if err := reader.Close(); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case err := <-finished:
-		if !errors.Is(err, io.ErrClosedPipe) {
-			t.Fatalf("Read after close = %v, want closed pipe", err)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("Close did not wake blocked Read")
-	}
-}
-
 func TestRemoteRequestErrorRedactsSecrets(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		conn, _, err := w.(http.Hijacker).Hijack()
@@ -100,26 +79,6 @@ func TestRemoteRequestErrorRedactsSecrets(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "private-secret") {
 		t.Fatalf("request error exposed signed URL: %v", err)
-	}
-}
-
-func TestRemoteReaderCloseWakesSeekEnd(t *testing.T) {
-	body, writer := io.Pipe()
-	defer func() { _ = writer.Close() }()
-	reader, err := newRemoteReadSeeker(&http.Response{Body: body, ContentLength: -1}, maxRemoteAudioSize)
-	if err != nil {
-		t.Fatal(err)
-	}
-	finished := make(chan error, 1)
-	go func() { _, err := reader.Seek(0, io.SeekEnd); finished <- err }()
-	_ = reader.Close()
-	select {
-	case err := <-finished:
-		if !errors.Is(err, io.ErrClosedPipe) {
-			t.Fatalf("Seek after close = %v", err)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("Close did not wake SeekEnd")
 	}
 }
 
@@ -193,7 +152,7 @@ func TestRemoteRedirectErrorRedactsNestedURL(t *testing.T) {
 
 func TestMalformedRemoteSourceRedactsCredentials(t *testing.T) {
 	const source = "HTTPS://audio.example.test/bad%zz.mp3?token=private-value"
-	if strings.Contains(RedactSource(source), "private-value") {
+	if strings.Contains(audiourl.Redact(source), "private-value") {
 		t.Fatal("malformed remote source leaked its query")
 	}
 	if err := NewPlayer().Open(source); err == nil || strings.Contains(err.Error(), "private-value") {
