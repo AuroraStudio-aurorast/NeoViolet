@@ -216,3 +216,23 @@ func TestObsoleteSessionCannotWriteToNewClient(t *testing.T) {
 		t.Fatal("old session closed replacement")
 	}
 }
+
+// Delay the writer until both transitions have been queued. A fast decoder
+// error must not collapse the entire loading interval into an idle frame.
+func TestLoadingEdgesSurviveProgressCoalescing(t *testing.T) {
+	p := &session{id: 1, done: make(chan struct{}), control: make(chan outgoing, 32), state: make(chan outgoing, 1)}
+	s := &Server{peer: p}
+	for i, loading := range []bool{false, true, true, false, false, false} {
+		if err := s.SendTo(1, Message{Type: "state", State: &PlaybackState{Loading: loading, Revision: uint64(i + 1)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(p.control) != 2 || len(p.state) != 1 {
+		t.Fatalf("queued %d transitions and %d progress updates", len(p.control), len(p.state))
+	}
+	for i, frame := range []outgoing{<-p.control, <-p.control, <-p.state} {
+		if !strings.Contains(string(frame.data), fmt.Sprintf(`"revision":%d`, 2*i+2)) {
+			t.Fatalf("unexpected frame %s", frame.data)
+		}
+	}
+}

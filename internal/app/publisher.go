@@ -23,6 +23,7 @@ func ValidOpenLocation(path string) bool {
 }
 
 type publisher struct {
+	loadingID               int
 	preferences             *ipc.Preferences
 	preferenceRevision      uint64
 	server                  *ipc.Server
@@ -50,6 +51,9 @@ func (g *publisher) result(id, status, message string) {
 }
 
 func (g *publisher) push(s playback.Snapshot, force bool) {
+	if s.Loading {
+		g.loadingID = s.LoadID
+	}
 	state := GUIState(display(s), g.desktop, g.dir)
 	last, discrete := g.last, state
 	last.Position, discrete.Position = 0, 0

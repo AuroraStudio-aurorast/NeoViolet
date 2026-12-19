@@ -339,3 +339,20 @@ func TestIPCOpenSettledBeforeNextRequest(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadingTransitionAfterFastDecoderFailure(t *testing.T) {
+	m, _, decoder := ipcModel(t)
+	defer m.Close()
+	readIPC(t, decoder, "state", "")
+	c := core(m)
+	loading := c.Submit(playback.Command{Kind: playback.Open, Path: "bad.wav"})
+	failed := c.Complete(&playback.Completion{Generation: c.LoadID, Pending: c.Pending, Err: errors.New("bad data")})
+	// The latest snapshot is already idle before either event reaches the host.
+	m.host.Observe(loading)
+	m.host.Observe(failed)
+	for _, want := range []bool{true, false} {
+		if got := readIPC(t, decoder, "state", "")["state"].(map[string]any)["loading"]; got != want {
+			t.Fatalf("loading = %v, want %v", got, want)
+		}
+	}
+}

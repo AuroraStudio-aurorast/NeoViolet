@@ -73,7 +73,9 @@ func (h *Host) Connect(server *ipc.Server, session uint64, desktop bool, dir str
 	}
 	h.gui = publisher{server: server, session: session, desktop: desktop, dir: dir}
 	h.pending = nil
-	h.gui.push(h.driver.Snapshot(), true)
+	s := h.driver.Snapshot()
+	h.gui.loadingID = s.LoadID
+	h.gui.push(s, true)
 }
 
 // Disconnect revokes the old peer's receipts without affecting playback.
@@ -132,7 +134,11 @@ func (h *Host) HandleIPC(event ipc.Event) (playback.Result, bool) {
 	default:
 		g.result(msg.RequestID, "succeeded", "")
 	}
-	g.push(h.driver.Snapshot(), false)
+	if r.Event == playback.Loading {
+		g.push(r.Snapshot, false)
+	} else {
+		g.push(h.driver.Snapshot(), false)
+	}
 	return r, true
 }
 
@@ -185,7 +191,14 @@ func (h *Host) Observe(r playback.Result) {
 			}
 		}
 	}
-	h.gui.push(h.driver.Snapshot(), false)
+	latest := h.driver.Snapshot()
+	// A local picker can finish opening a file before this subscriber runs.
+	// Preserve the start edge once, without replaying a superseded load.
+	if r.Event == playback.Loading && r.Snapshot.LoadID == latest.LoadID && h.gui.loadingID < latest.LoadID {
+		h.gui.push(r.Snapshot, false)
+		return
+	}
+	h.gui.push(latest, false)
 }
 
 // StartOutputs starts OS integration off the rendering thread and samples
