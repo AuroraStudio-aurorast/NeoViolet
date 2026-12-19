@@ -134,7 +134,14 @@ func ReadStdin(ctx context.Context) ([]byte, error) {
 	if info.Mode()&os.ModeNamedPipe == 0 && info.Mode()&os.ModeCharDevice != 0 {
 		return nil, errors.New("stdin is a terminal; pipe audio data or provide a file path")
 	}
-	return readInput(ctx, os.Stdin, MaxBytes)
+	input := os.Stdin
+	if info.Mode()&os.ModeNamedPipe != 0 {
+		input, err = interruptiblePipe(input)
+		if err != nil {
+			return nil, fmt.Errorf("prepare stdin pipe: %w", err)
+		}
+	}
+	return readInput(ctx, input, MaxBytes)
 }
 
 func readInput(ctx context.Context, input io.ReadCloser, limit int64) ([]byte, error) {
