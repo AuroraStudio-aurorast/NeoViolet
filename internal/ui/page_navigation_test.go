@@ -35,19 +35,19 @@ func TestPageBoundaryKeysReachActualListEnds(t *testing.T) {
 			case "collections", "empty-collections", "tracks", "empty-tracks":
 				m.UI.ActiveTab = 1
 				m.pages.saved = true
-				m.playlists.loaded = true
+				m.playlists.Loaded = true
 				cursor = &m.pages.collection
 				if kind == "collections" {
 					for i := range 5000 {
-						m.playlists.lists = append(m.playlists.lists, playlist.List{ID: fmt.Sprint(i), Name: "List"})
+						m.playlists.Lists = append(m.playlists.Lists, playlist.List{ID: fmt.Sprint(i), Name: "List"})
 					}
 				}
 				if kind == "tracks" || kind == "empty-tracks" {
 					m.pages.detail = true
 					cursor = &m.pages.savedTrack
-					m.playlists.lists = []playlist.List{{ID: "list", Name: "List", Tracks: tracks}}
+					m.playlists.Lists = []playlist.List{{ID: "list", Name: "List", Tracks: tracks}}
 					if kind == "empty-tracks" {
-						m.playlists.lists[0].Tracks = nil
+						m.playlists.Lists[0].Tracks = nil
 					}
 				}
 			case "effects":

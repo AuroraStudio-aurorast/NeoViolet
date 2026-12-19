@@ -89,7 +89,7 @@ func TestIdleTabPageActionsDoNotStartPlaybackOrPersistConfig(t *testing.T) {
 func TestTabPagesSavedCollectionAndSettingsSubview(t *testing.T) {
 	m := savedFixture(t)
 	list, _ := playlist.New("My collection", m.pages.visible)
-	m.playlists.lists = []playlist.List{list}
+	m.playlists.Lists = []playlist.List{list}
 	m.UI.Focus = FocusContent
 	m.UI.ActiveTab = 1
 	pageKey(m, 'v', "v")

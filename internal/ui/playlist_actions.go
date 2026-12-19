@@ -54,7 +54,7 @@ func (m *Model) submitPlaylistName() tea.Cmd {
 		m.Error.Set(err.Error(), 120)
 		return nil
 	}
-	snapshot := slices.Clone(m.playlists.lists)
+	snapshot := slices.Clone(m.playlists.Lists)
 	if editor.purpose == "playlist_rename" {
 		for i := range snapshot {
 			if snapshot[i].ID == editor.playlistID {
@@ -105,7 +105,7 @@ func (m *Model) changePlaylist(action string, delta int) tea.Cmd {
 	if selected == nil {
 		return nil
 	}
-	snapshot := slices.Clone(m.playlists.lists)
+	snapshot := slices.Clone(m.playlists.Lists)
 	list := &snapshot[m.pages.collection]
 	index := m.pages.savedTrack
 	var added []library.Track

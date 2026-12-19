@@ -74,9 +74,9 @@ func TestQueueAndSavedWindowsKeepReverseCursorInsideViewport(t *testing.T) {
 				}
 			} else {
 				m.pages.saved = true
-				m.playlists.loaded = true
+				m.playlists.Loaded = true
 				for i := range 25 {
-					m.playlists.lists = append(m.playlists.lists, playlist.List{ID: fmt.Sprint(i), Name: fmt.Sprintf("List %02d", i), Tracks: m.pages.visible})
+					m.playlists.Lists = append(m.playlists.Lists, playlist.List{ID: fmt.Sprint(i), Name: fmt.Sprintf("List %02d", i), Tracks: m.pages.visible})
 				}
 				m.pages.detail = kind == "detail"
 			}
@@ -228,8 +228,8 @@ func TestSavedDetailWindowResetsForAnotherCollection(t *testing.T) {
 	m.UI.ActiveTab = 1
 	m.pages.saved = true
 	m.pages.detail = true
-	m.playlists.loaded = true
-	m.playlists.lists = []playlist.List{{ID: "first", Name: "First", Tracks: m.pages.visible}, {ID: "second", Name: "Second", Tracks: m.pages.visible}}
+	m.playlists.Loaded = true
+	m.playlists.Lists = []playlist.List{{ID: "first", Name: "First", Tracks: m.pages.visible}, {ID: "second", Name: "Second", Tracks: m.pages.visible}}
 	for range 20 {
 		scrollKey(m, tea.KeyDown)
 	}

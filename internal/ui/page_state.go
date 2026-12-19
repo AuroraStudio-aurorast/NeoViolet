@@ -272,7 +272,7 @@ func (m *Model) pageItemCount() int {
 			return len(m.session.Entries)
 		}
 		if !p.detail {
-			return len(m.playlists.lists)
+			return len(m.playlists.Lists)
 		}
 		if list := m.selectedPlaylist(); list != nil {
 			return len(list.Tracks)
@@ -297,7 +297,7 @@ func (m *Model) movePageCursor(tab, delta int) {
 					p.savedTrack = max(0, min(len(list.Tracks)-1, p.savedTrack+delta))
 				}
 			} else {
-				p.collection = max(0, min(len(m.playlists.lists)-1, p.collection+delta))
+				p.collection = max(0, min(len(m.playlists.Lists)-1, p.collection+delta))
 				p.savedTrack = 0
 			}
 			return

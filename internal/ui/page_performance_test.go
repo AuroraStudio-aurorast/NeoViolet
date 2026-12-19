@@ -171,8 +171,8 @@ func TestSizedPageContentPreservesCellsAndStyles(t *testing.T) {
 				m.pages.quitSettings = true
 			case "saved":
 				m.UI.ActiveTab = 1
-				m.pages.saved, m.pages.detail, m.playlists.loaded = true, true, true
-				m.playlists.lists = []playlist.List{{ID: "list", Name: "界e\u0301", Tracks: m.libraryTracks}}
+				m.pages.saved, m.pages.detail, m.playlists.Loaded = true, true, true
+				m.playlists.Lists = []playlist.List{{ID: "list", Name: "界e\u0301", Tracks: m.libraryTracks}}
 			}
 			plan := m.layoutPlan()
 			body := renderTabPage(m, plan)

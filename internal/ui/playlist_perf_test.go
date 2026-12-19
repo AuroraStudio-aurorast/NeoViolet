@@ -18,11 +18,11 @@ func TestSavedEditsCopyOnlyChangedTrackSequence(t *testing.T) {
 			// Spare capacity catches append and delete accidentally mutating an old snapshot.
 			tracks := make([]library.Track, 3, 8)
 			copy(tracks, m.pages.visible)
-			m.playlists.lists = []playlist.List{
+			m.playlists.Lists = []playlist.List{
 				{ID: "edited", Name: "Edited", Tracks: tracks},
 				{ID: "untouched", Name: "Untouched", Tracks: slices.Clone(tracks)},
 			}
-			before := m.playlists.lists
+			before := m.playlists.Lists
 			wantBefore := playlist.Clone(before)
 			var cmd tea.Cmd
 			if action == "rename" {
@@ -57,8 +57,8 @@ func TestSavedEditsCopyOnlyChangedTrackSequence(t *testing.T) {
 					t.Fatal("successful edit mutated a retained old snapshot")
 				}
 			}
-			disk, err := playlist.Load(m.playlists.path)
-			if err != nil || !slices.EqualFunc(disk, m.playlists.lists, func(a, b playlist.List) bool {
+			disk, err := playlist.Load(m.playlists.Path)
+			if err != nil || !slices.EqualFunc(disk, m.playlists.Lists, func(a, b playlist.List) bool {
 				return a.ID == b.ID && a.Name == b.Name && slices.Equal(a.Tracks, b.Tracks)
 			}) {
 				t.Fatalf("published state differs from disk: %v", err)
@@ -75,9 +75,9 @@ func TestSavedFailedEditsPreservePublishedSnapshot(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			m.playlists.lists = []playlist.List{list}
-			m.playlists.path = t.TempDir() // Atomic replacement of a directory must fail.
-			want := playlist.Clone(m.playlists.lists)
+			m.playlists.Lists = []playlist.List{list}
+			m.playlists.Path = t.TempDir() // Atomic replacement of a directory must fail.
+			want := playlist.Clone(m.playlists.Lists)
 			m.appendQueue(m.pages.visible[0])
 			var cmd tea.Cmd
 			if action == "rename" {
@@ -87,8 +87,8 @@ func TestSavedFailedEditsPreservePublishedSnapshot(t *testing.T) {
 				cmd = m.changePlaylist(action, 1)
 			}
 			playlistResult(t, m, cmd)
-			if !m.Error.Visible || len(m.playlists.lists) != 1 || m.playlists.lists[0].ID != want[0].ID ||
-				m.playlists.lists[0].Name != "Original" || !slices.Equal(m.playlists.lists[0].Tracks, want[0].Tracks) {
+			if !m.Error.Visible || len(m.playlists.Lists) != 1 || m.playlists.Lists[0].ID != want[0].ID ||
+				m.playlists.Lists[0].Name != "Original" || !slices.Equal(m.playlists.Lists[0].Tracks, want[0].Tracks) {
 				t.Fatal("failed edit altered published state")
 			}
 		})
@@ -108,7 +108,7 @@ func TestSavedEditsReuseAvailabilityUntilExplicitRefresh(t *testing.T) {
 				{ID: "edit", Name: "Edit", Tracks: slices.Clone(m.pages.visible)},
 				{ID: "keep", Name: "Keep", Tracks: []library.Track{{Path: missing}, {Path: removed}}},
 			}
-			if err := playlist.Save(m.playlists.path, lists); err != nil {
+			if err := playlist.Save(m.playlists.Path, lists); err != nil {
 				t.Fatal(err)
 			}
 			playlistResult(t, m, m.loadPlaylists())
@@ -126,12 +126,12 @@ func TestSavedEditsReuseAvailabilityUntilExplicitRefresh(t *testing.T) {
 				cmd = m.changePlaylist(action, 1)
 			}
 			playlistResult(t, m, cmd)
-			if m.playlists.unavailable[missing] == "" || m.playlists.unavailable[removed] != "" {
+			if m.playlists.Unavailable[missing] == "" || m.playlists.Unavailable[removed] != "" {
 				t.Fatal("ordinary edit refreshed existing file availability")
 			}
 			m.pages.saved = true
 			playlistResult(t, m, pageKey(m, 'r', "r"))
-			if m.playlists.unavailable[missing] != "" || m.playlists.unavailable[removed] == "" {
+			if m.playlists.Unavailable[missing] != "" || m.playlists.Unavailable[removed] == "" {
 				t.Fatal("explicit refresh did not refresh existing files")
 			}
 		})
@@ -148,11 +148,11 @@ func TestSavedAddsCheckOnlyNewPathsAndPublishAvailabilityAfterSuccess(t *testing
 				t.Fatal(err)
 			}
 			lists := []playlist.List{{ID: "old", Name: "Old", Tracks: []library.Track{{Path: existing}, {Path: missing}}}}
-			if err := playlist.Save(m.playlists.path, lists); err != nil {
+			if err := playlist.Save(m.playlists.Path, lists); err != nil {
 				t.Fatal(err)
 			}
 			playlistResult(t, m, m.loadPlaylists())
-			oldAvailability := m.playlists.unavailable
+			oldAvailability := m.playlists.Unavailable
 			if err := os.Remove(existing); err != nil {
 				t.Fatal(err)
 			}
@@ -177,9 +177,9 @@ func TestSavedAddsCheckOnlyNewPathsAndPublishAvailabilityAfterSuccess(t *testing
 				t.Fatal("worker mutated availability before successful publication")
 			}
 			_, _ = m.Update(msg)
-			if m.playlists.unavailable[existing] != "" || m.playlists.unavailable[missing] == "" ||
-				m.playlists.unavailable[added] == "" || len(m.playlists.unavailable) != 2 {
-				t.Fatalf("added paths were not checked independently: %#v", m.playlists.unavailable)
+			if m.playlists.Unavailable[existing] != "" || m.playlists.Unavailable[missing] == "" ||
+				m.playlists.Unavailable[added] == "" || len(m.playlists.Unavailable) != 2 {
+				t.Fatalf("added paths were not checked independently: %#v", m.playlists.Unavailable)
 			}
 		})
 	}
@@ -189,7 +189,7 @@ func TestSavedReaddedPathReplacesRemovedAvailability(t *testing.T) {
 	m := savedFixture(t)
 	path := filepath.Join(t.TempDir(), "restored.wav")
 	lists := []playlist.List{{ID: "saved", Name: "Saved", Tracks: []library.Track{{Path: path}}}}
-	if err := playlist.Save(m.playlists.path, lists); err != nil {
+	if err := playlist.Save(m.playlists.Path, lists); err != nil {
 		t.Fatal(err)
 	}
 	playlistResult(t, m, m.loadPlaylists())
@@ -199,7 +199,7 @@ func TestSavedReaddedPathReplacesRemovedAvailability(t *testing.T) {
 	}
 	m.appendQueue(library.Track{Path: path})
 	playlistResult(t, m, m.changePlaylist("append", 0))
-	if m.playlists.unavailable[path] != "" {
+	if m.playlists.Unavailable[path] != "" {
 		t.Fatal("readded available path retained its removed reference's missing status")
 	}
 }
@@ -210,8 +210,8 @@ func TestSavedConcurrentWriterRejectsFurtherMutations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.playlists.lists = []playlist.List{list}
-	before := playlist.Clone(m.playlists.lists)
+	m.playlists.Lists = []playlist.List{list}
+	before := playlist.Clone(m.playlists.Lists)
 	cmd := m.changePlaylist("reorder", 1)
 	if cmd == nil {
 		t.Fatal("missing save")
@@ -229,15 +229,15 @@ func TestSavedConcurrentWriterRejectsFurtherMutations(t *testing.T) {
 		t.Fatal("allowed rename or reload during pending write")
 	}
 	first, second := (<-results).(playlistSavedMsg), (<-results).(playlistSavedMsg)
-	if first.job != second.job || first.err != nil || second.err != nil {
+	if first.job != second.job || first.Err != nil || second.Err != nil {
 		t.Fatal("duplicate commands did not share a successful writer")
 	}
-	if !slices.Equal(m.playlists.lists[0].Tracks, before[0].Tracks) {
+	if !slices.Equal(m.playlists.Lists[0].Tracks, before[0].Tracks) {
 		t.Fatal("writer changed published tracks before completion")
 	}
 	_, _ = m.Update(first)
 	_, _ = m.Update(second)
-	if m.playlists.save != nil || m.playlists.lists[0].Tracks[0].Title != "B.wav" {
+	if m.playlists.save != nil || m.playlists.Lists[0].Tracks[0].Title != "B.wav" {
 		t.Fatal("writer completion did not publish the single reorder")
 	}
 }
