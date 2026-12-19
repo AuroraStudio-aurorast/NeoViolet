@@ -113,7 +113,7 @@ func (m *Model) ipcRequest(message ipc.Message) (tea.Cmd, error) {
 		m.pushIPCState(true)
 		m.pushGUIPreferences()
 	case "open_picker":
-		if message.Purpose != "audio" || !m.ipcAudioPicker || m.pages == nil || m.pages.editor != nil || m.pages.picker != "" || m.pages.browser != nil || m.pages.rootEditor || m.pages.quitSettings || m.pages.deletePlaylist != "" || m.UI.Mode == ModeCommand {
+		if message.Purpose != "audio" || !m.ipcAudioPicker || m.pages == nil || m.pages.editor != nil || m.pages.picker != "" || m.pages.browser != nil || m.pages.rootEditor || m.pages.quitSettings || m.pages.confirmPlaylistSave != nil || m.pages.deletePlaylist != "" || m.UI.Mode == ModeCommand {
 			return nil, fmt.Errorf("finish the current input before opening a file chooser")
 		}
 		return m.openFilePicker("audio", -1, ""), nil

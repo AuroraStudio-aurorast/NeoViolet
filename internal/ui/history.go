@@ -115,6 +115,10 @@ func canPersistCommand(command string) bool {
 	if !known || spec.Name != "open" {
 		return true
 	}
-	u, err := url.Parse(strings.TrimSpace(inv.Rest))
+	return canPersistURL(inv.Rest)
+}
+
+func canPersistURL(source string) bool {
+	u, err := url.Parse(strings.TrimSpace(source))
 	return err == nil && u.Hostname() != "" && u.User == nil && u.RawQuery == "" && u.Fragment == ""
 }

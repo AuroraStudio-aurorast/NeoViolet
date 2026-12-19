@@ -168,6 +168,13 @@ func renderTabPage(m *Model, plan layoutPlan) string {
 		c.dim(4, 1, "s Save and quit · d Discard and quit · Esc Cancel")
 		return c.String()
 	}
+	if p.confirmPlaylistSave != nil {
+		c.label(0, 1, "Save full URLs in plain text?")
+		c.text(2, 1, "Links may contain passwords or tokens.")
+		c.dim(3, 1, "They will be stored in playlists.json.")
+		c.dim(len(c.rows)-1, 1, "y Save · Esc Cancel")
+		return c.String()
+	}
 	if p.deletePlaylist != "" {
 		c.label(0, 1, "Delete saved playlist?")
 		if list := m.selectedPlaylist(); list != nil {

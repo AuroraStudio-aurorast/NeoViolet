@@ -35,6 +35,7 @@ type pageState struct {
 	collection               int
 	savedTrack               int
 	deletePlaylist           string
+	confirmPlaylistSave      *playlistSaveJob
 	effect                   int
 	effects                  audio.EffectsSettings
 	settings                 []pageSetting
@@ -75,13 +76,23 @@ func (p *pageState) openEditor(title, purpose, value string, field int) tea.Cmd 
 
 func (m *Model) pageOwnsInput() bool {
 	return m.pages != nil && !m.animVisible() && m.UI.Mode == ModeNormal && m.UI.Focus == FocusContent &&
-		(m.pages.editor != nil || m.pages.picker != "" || m.pages.quitSettings || m.pages.browser != nil || m.pages.rootEditor || m.pages.deletePlaylist != "")
+		(m.pages.editor != nil || m.pages.picker != "" || m.pages.quitSettings || m.pages.browser != nil || m.pages.rootEditor || m.pages.confirmPlaylistSave != nil || m.pages.deletePlaylist != "")
 }
 
 func (m *Model) updatePageInput(msg tea.KeyPressMsg) tea.Cmd {
 	p := m.pages
 	if p.quitSettings {
 		return m.updateSettingsQuit(msg)
+	}
+	if job := p.confirmPlaylistSave; job != nil {
+		switch msg.String() {
+		case "esc", "ctrl+g", "n":
+			p.confirmPlaylistSave = nil
+		case "y":
+			p.confirmPlaylistSave = nil
+			return m.startPlaylistSave(job)
+		}
+		return nil
 	}
 	if p.deletePlaylist != "" {
 		return m.updatePlaylistDelete(msg)
