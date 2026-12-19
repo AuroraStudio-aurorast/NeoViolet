@@ -4,7 +4,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ui"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ui/wizard"
 )
@@ -12,11 +12,6 @@ import (
 // Update serializes setup, IPC and player events in the same Bubble Tea loop.
 func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	if m.closed {
-		if ready, ok := message.(ui.MediaCtlReadyMsg); ok && ready.Controller != nil {
-			if err := ready.Controller.Close(); err != nil {
-				logger.Debug("Discard late media controller", "err", err)
-			}
-		}
 		return m, nil
 	}
 	switch msg := message.(type) {
@@ -37,7 +32,7 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.activate(msg.Config)
 		m.publishPhase(false)
-		return m, m.player.Init()
+		return m, m.initPlayer()
 	case wizard.PickFileMsg:
 		if m.setup != nil && m.native && m.session != 0 && m.setup.PendingPicker(msg.ID) {
 			m.pickerID = msg.ID
@@ -49,11 +44,6 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.WindowSizeMsg:
 		m.width, m.height = max(1, msg.Width), max(1, msg.Height)
-	case ui.MediaCtlReadyMsg:
-		if m.player == nil {
-			m.controller = msg.Controller
-			return m, nil
-		}
 	case ui.LoadTrackMsg:
 		if m.player == nil {
 			m.deferredLoad = &msg
@@ -90,6 +80,7 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	_, cmd := m.player.Update(message)
 	if m.phase == "initial_loading" && !m.player.Loading {
 		m.phase = "ready"
+		m.ready.Store(m.host)
 	}
 	m.publishPhase(false)
 	return m, cmd

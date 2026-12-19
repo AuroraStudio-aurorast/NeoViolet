@@ -5,9 +5,12 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/app"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/mediactl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback/queue"
 )
@@ -22,10 +25,10 @@ type fixtureDriver struct {
 func newFixture(path string, cfg *config.Config, f playback.PlayerFactory) *Model {
 	d := &fixtureDriver{}
 	d.Factory, d.Input, d.Volume = f, media.ReadStdin, cfg.DefaultVolume
-	d.m = newModel(path, cfg, d)
+	d.m = newModel(path, cfg, app.NewHost(d))
 	return d.m
 }
-func core(m *Model) *fixtureDriver { return m.driver.(*fixtureDriver) }
+func core(m *Model) *fixtureDriver { return m.host.Driver().(*fixtureDriver) }
 func mountPlayer(m *Model, p playback.Player) {
 	d := core(m)
 	d.Player = p
@@ -67,6 +70,12 @@ type AudioLoadFailedMsg struct {
 func deliver(m *Model, msg tea.Msg) (tea.Model, tea.Cmd) {
 	var c *playback.Completion
 	switch v := msg.(type) {
+	case mediactl.Command:
+		return dispatchMedia(m, v)
+	case LoadTrackMsg:
+		model, cmd := m.Update(v)
+		m.host.Observe(playback.Result{Event: playback.Loading, Snapshot: core(m).Snapshot()})
+		return model, cmd
 	case AudioLoadedMsg:
 		c = &v
 		if c.Pending != nil {
@@ -81,7 +90,9 @@ func deliver(m *Model, msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	d := core(m)
 	d.seed()
-	return m.Update(d.Complete(c))
+	r := d.Complete(c)
+	m.host.Observe(r)
+	return m.Update(r)
 }
 
 type shuffleState = queue.ShuffleState
@@ -94,3 +105,34 @@ func (m *Model) requestQueueLoad(entry queue.Entry, _ []queue.Entry, _ bool) tea
 	return m.selectTracks(nil, queueIndex(m.session.Entries, entry.ID))
 }
 func (m *Model) advanceQueueAtEnd() tea.Cmd { return m.navigate(playback.Command{Kind: playback.Poll}) }
+
+func (d *fixtureDriver) Snapshot() playback.Snapshot {
+	s := d.Controller.Snapshot()
+	if d.m != nil && s.HasTrack && s.Path == "" {
+		s.Title, s.Path, s.Artist, s.Album = d.m.Audio.CurrentSong, d.m.Audio.Path, d.m.Audio.Artist, d.m.Audio.Album
+	}
+	return s
+}
+
+func dispatchMedia(m *Model, c mediactl.Command) (tea.Model, tea.Cmd) {
+	d := core(m)
+	d.seed()
+	m.configurePlayback()
+	r := m.host.Media(c)
+	m.syncVolume()
+	m.project(r.Snapshot)
+	return m, m.submission(r, false)
+}
+
+func dispatchWire(m *Model, event ipc.Event) {
+	core(m).seed()
+	if r, ok := m.host.HandleIPC(event); ok {
+		if r.Err == nil {
+			m.syncVolume()
+			m.project(r.Snapshot)
+			m.submission(r, false)
+		}
+		return
+	}
+	m.Update(event)
+}

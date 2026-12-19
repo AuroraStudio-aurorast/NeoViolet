@@ -20,7 +20,7 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/engine"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/fetch"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/mediactl"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
@@ -86,15 +86,15 @@ var keys = KeyMap{
 }
 
 // NewModel subscribes to the host's playback engine and borrows its IPC server.
-func NewModel(filePath string, cfg *config.Config, server *ipc.Server, engine *playback.Engine, seek time.Duration) *Model {
-	m := newModel(filePath, cfg, engine)
+func NewModel(filePath string, cfg *config.Config, server *ipc.Server, host *app.Host, seek time.Duration) *Model {
+	m := newModel(filePath, cfg, host)
 	m.ipcServer = server
-	m.events = engine.Subscribe()
+	m.events = host.Subscribe()
 	m.pendingSeek = seek
 	return m
 }
 
-func newModel(filePath string, cfg *config.Config, driver playback.Driver) *Model {
+func newModel(filePath string, cfg *config.Config, host *app.Host) *Model {
 	if cfg == nil {
 		cfg = &config.Config{}
 	}
@@ -140,8 +140,8 @@ func newModel(filePath string, cfg *config.Config, driver playback.Driver) *Mode
 	}
 
 	m := &Model{
-		driver: driver,
-		pages:  newPageState(),
+		host:  host,
+		pages: newPageState(),
 		Audio: &AudioState{
 			Snapshot:   playback.Snapshot{Volume: cfg.DefaultVolume},
 			ShowLyrics: true,
@@ -219,8 +219,12 @@ func (m *Model) Init() tea.Cmd {
 
 // Update handles a Bubble Tea message and returns the next model and command.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m.syncVolume()
+	desktop := m.DesktopLyricsEnabled
 	model, cmd := updateDispatcher(m, msg)
-	m.pushIPCState(false)
+	if desktop != m.DesktopLyricsEnabled {
+		m.pushIPCState(false)
+	}
 	return model, cmd
 }
 
@@ -255,6 +259,7 @@ func (m *Model) cleanup() {
 	if m.exiting {
 		return
 	}
+	m.syncVolume()
 	m.scanner.Cancel()
 	m.flushPlaylistSave()
 	m.flushSettingsSave()
@@ -264,14 +269,9 @@ func (m *Model) cleanup() {
 	if m.events != nil {
 		m.events.Close()
 	}
-	if m.driver != nil {
-		m.driver.Close()
+	if m.host != nil {
+		m.host.Close()
 	}
-	if m.MediaCtl != nil {
-		logger.Debug("Cleanup: closing media controller")
-		_ = m.MediaCtl.Close()
-	}
-
 }
 
 // isGUI returns true when the TUI is running inside the neoviolet-gui
@@ -282,10 +282,6 @@ func (m *Model) isGUI() bool {
 	return m.guiHosted || m.ipcServer != nil
 }
 
-// buildPlayState builds a mediactl.PlayState from the current audio state.
-func (m *Model) buildPlayState() mediactl.PlayState {
-	return app.MediaState(m.presentation())
-}
 func (m *Model) adjustVolume(delta float64) {
 	m.setVolume(m.Audio.Volume + delta)
 }

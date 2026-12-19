@@ -95,8 +95,8 @@ func TestRepeatOnePauseDuringRewind(t *testing.T) {
 	p := &slowRewindPlayer{repeatingPlayer: repeatingPlayer{endedPlayer: endedPlayer{ended: true}}}
 	mountPlayer(m, p)
 	rewind := m.advanceQueueAtEnd()
-	if _, err := m.ipcRequest(ipc.Message{Type: "pause"}); err != nil {
-		t.Fatal(err)
+	if r, ok := m.host.Transport(ipc.Message{Type: "pause"}); !ok || r.Err != nil {
+		t.Fatal(r.Err)
 	}
 	_, _ = deliver(m, rewind())
 	if core(m).Player != p || !p.seekCalled || p.IsPlaying() || p.playCalled || m.Loading {
@@ -161,8 +161,8 @@ func TestRepeatOneKeepsPauseWhenReplacementFailsToStart(t *testing.T) {
 	mountPlayer(m, p)
 	result := m.advanceQueueAtEnd()()
 	m.stepQueue(1)
-	if _, err := m.ipcRequest(ipc.Message{Type: "pause"}); err != nil {
-		t.Fatal(err)
+	if r, ok := m.host.Transport(ipc.Message{Type: "pause"}); !ok || r.Err != nil {
+		t.Fatal(r.Err)
 	}
 	candidate := &switchPlayer{playErr: errors.New("cannot start")}
 	deliver(m, AudioLoadedMsg{Player: candidate, Path: m.queueIntent.Track.Path, Generation: m.loadGeneration})

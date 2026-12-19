@@ -28,15 +28,24 @@ func (m *Model) configurePlayback() {
 	m.send(playback.Command{Kind: playback.Configure, Mode: m.playbackMode(), Immediate: m.Config.TrackSwitchMode == config.TrackSwitchImmediate, Options: playback.Options{SoundfontPath: m.Config.SoundfontPath, TrackerBackend: m.Config.TrackerBackend}})
 }
 
-func (m *Model) presentation() playback.Snapshot {
-	s := m.Audio.Snapshot
-	s.Title, s.Mode, s.TrackID, s.Loading = m.Audio.CurrentSong, m.playbackMode(), m.activeGeneration, m.Loading
-	return s
+// An external volume change must update the settings draft and persistence
+// without sending a second command back to the engine.
+func (m *Model) syncVolume() {
+	if m.host == nil || m.exiting {
+		return
+	}
+	s := m.host.Driver().Snapshot()
+	if s.VolumeRevision <= m.Audio.VolumeRevision {
+		return
+	}
+	before := m.Audio.Volume
+	m.Audio.Volume, m.Audio.VolumeRevision = s.Volume, s.VolumeRevision
+	m.reflectVolume(before)
 }
 
 // Clock samples cannot commit a new track ahead of its ordered event.
 func (m *Model) sampleClock() {
-	s := m.driver.Snapshot()
+	s := m.host.Driver().Snapshot()
 	if s.TrackID == m.activeGeneration && s.LoadID == m.loadGeneration {
 		m.project(s)
 	}
@@ -47,14 +56,24 @@ func (m *Model) project(s playback.Snapshot) {
 		return
 	}
 	if s.QueueRevision != m.Audio.QueueRevision {
-		m.session, m.queueIntent = m.driver.Queue()
+		m.session, m.queueIntent = m.host.Driver().Queue()
+	}
+	if s.VolumeRevision > m.Audio.VolumeRevision {
+		m.syncVolume()
+	}
+	if s.VolumeRevision < m.Audio.VolumeRevision {
+		s.Volume, s.VolumeRevision = m.Audio.Volume, m.Audio.VolumeRevision
 	}
 	s.Artist, s.Album = m.Audio.Artist, m.Audio.Album
 	m.Audio.Snapshot = s
 }
 
 func (m *Model) send(cmd playback.Command) playback.Result {
-	r := m.driver.Submit(cmd)
+	r := m.host.Driver().Submit(cmd)
+	if cmd.Kind == playback.SetVolume && r.Err == nil {
+		// The sender owns the settings update for local edits.
+		m.Audio.VolumeRevision = r.Snapshot.VolumeRevision
+	}
 	m.project(r.Snapshot)
 	return r
 }
@@ -83,7 +102,9 @@ func (m *Model) navigate(cmd playback.Command) tea.Cmd { return m.request(cmd, f
 
 func (m *Model) request(cmd playback.Command, startup bool) tea.Cmd {
 	m.configurePlayback()
-	r := m.send(cmd)
+	return m.submission(m.send(cmd), startup)
+}
+func (m *Model) submission(r playback.Result, startup bool) tea.Cmd {
 	if r.Event == playback.Loading {
 		m.beginDisplay(r.Snapshot, startup)
 	} else if r.Event != playback.Unchanged {

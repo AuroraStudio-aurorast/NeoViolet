@@ -77,7 +77,7 @@ func TestLibraryMediaKeysUseQueueNotSeek(t *testing.T) {
 	pageKey(m, tea.KeyEnter, "")
 	acceptQueueLoad(t, m)
 	player := core(m).Player.(*mockPlayer)
-	_, cmd := handleMediaCtlCmd(m, MediaCtlMsg{Command: mediactl.Command{Type: mediactl.CmdNext}})
+	_, cmd := dispatchMedia(m, mediactl.Command{Type: mediactl.CmdNext})
 	if cmd == nil || m.queueIntent.Track.Title != "B.wav" || player.seekCalled {
 		t.Fatal("media Next did not navigate queue")
 	}

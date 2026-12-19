@@ -385,12 +385,12 @@ func TestShuffleSingleEntryAndMediaNavigation(t *testing.T) {
 	t.Run("media keys", func(t *testing.T) {
 		m := loadedModeQueue(t, config.PlaybackShuffle)
 		first := m.session.Current
-		_, cmd := handleMediaCtlCmd(m, MediaCtlMsg{Command: mediactl.Command{Type: mediactl.CmdNext}})
+		_, cmd := dispatchMedia(m, mediactl.Command{Type: mediactl.CmdNext})
 		if cmd == nil || m.queueIntent.Entry == first {
 			t.Fatal("media next ignored shuffle")
 		}
 		acceptQueueLoad(t, m)
-		_, cmd = handleMediaCtlCmd(m, MediaCtlMsg{Command: mediactl.Command{Type: mediactl.CmdPrev}})
+		_, cmd = dispatchMedia(m, mediactl.Command{Type: mediactl.CmdPrev})
 		if cmd == nil || m.queueIntent.Entry != first {
 			t.Fatal("media previous ignored shuffle history")
 		}

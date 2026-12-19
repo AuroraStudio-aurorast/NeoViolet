@@ -11,13 +11,14 @@ import (
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/accent"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/anim"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/app"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/app/collection"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/engine"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/mediactl"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback/queue"
 )
@@ -73,19 +74,6 @@ type (
 	AccentApplyMsg struct {
 		Accent     *accent.Accent
 		Generation int // identifies the accepted track, not an in-flight load
-	}
-
-	// MediaCtlMsg carries an OS media-control command.
-	MediaCtlMsg struct {
-		Command mediactl.Command
-	}
-
-	// MediaCtlReadyMsg is sent once after the Bubble Tea program starts
-	// to lazily initialize the OS media controller. Deferring init avoids
-	// AppKit-related issues when the first-run wizard runs before the main
-	// program on macOS.
-	MediaCtlReadyMsg struct {
-		Controller mediactl.Controller
 	}
 
 	// LoadTrackMsg requests loading a new audio track at runtime.
@@ -276,7 +264,7 @@ type Model struct {
 	// back to the config priority order.
 	preferredLyricFormat string
 
-	driver                           playback.Driver
+	host                             *app.Host
 	events                           *playback.Subscription
 	loadGeneration, activeGeneration int
 	exiting                          bool
@@ -300,19 +288,11 @@ type Model struct {
 	ipcPreferences         bool
 	ipcPreferencesFeedback bool
 	ipcPreferencesPending  uint64
-	ipcPreferencesRevision uint64
 	ipcAudioPicker         bool
 	ipcSettingsPicker      bool
 	ipcPicker              *nativePicker
 	ipcPickerID            string
 	ipcPickerSequence      uint64
-	ipcPendingOpen         *ipcOpenRequest
-	ipcLastState           ipc.PlaybackState
-	ipcLastPush            time.Time
-	ipcRevision            uint64
-
-	ipcLastSeekRevision uint64
-
 	// DesktopLyricsEnabled controls whether the TUI streams lyric data
 	// to the GUI for the desktop lyrics overlay window.
 	DesktopLyricsEnabled bool
@@ -336,6 +316,4 @@ type Model struct {
 	// name rather than following a track change. It decides whether a track with
 	// no animation is reported as a failure or as an answer.
 	animRequested bool
-
-	MediaCtl mediactl.Controller
 }

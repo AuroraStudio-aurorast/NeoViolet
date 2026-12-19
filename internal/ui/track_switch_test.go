@@ -74,7 +74,7 @@ func TestTrackSwitchKeepsCurrentOnLoadFailure(t *testing.T) {
 			m.Accent = &accent.Accent{}
 			oldLyrics, oldAccent := m.Audio.Lyrics, m.Accent
 			ctrl := &mockMediaCtl{}
-			m.MediaCtl = ctrl
+			attachControls(t, m, ctrl)
 
 			_, cmd := dispatcherModel(t, m, LoadTrackMsg{Path: filepath.Join(t.TempDir(), "missing.flac")})
 			if core(m).Player != current || current.closeCalled || current.pauseCalled {
@@ -131,7 +131,7 @@ func TestTrackSwitchCommitsOnlyAfterStart(t *testing.T) {
 		}
 	}
 	ctrl := &mockMediaCtl{}
-	m.MediaCtl = ctrl
+	attachControls(t, m, ctrl)
 	dispatcherModel(t, m, AudioLoadedMsg{Player: candidate, Path: "next.flac", Generation: m.loadGeneration})
 	if !slices.Equal(calls, []string{"pause current", "play next", "close current"}) {
 		t.Errorf("handoff = %v, want pause current, play next, close current", calls)
@@ -261,7 +261,7 @@ func TestTrackSwitchPublishesMetadataBeforeAccentFinishes(t *testing.T) {
 	m, _ := currentTrackModel()
 	m.Config.Accent.AutoAccent = boolPtr(true)
 	ctrl := &mockMediaCtl{}
-	m.MediaCtl = ctrl
+	attachControls(t, m, ctrl)
 	dispatcherModel(t, m, LoadTrackMsg{Path: "next.flac"})
 	dispatcherModel(t, m, AudioLoadedMsg{Player: &switchPlayer{}, Path: "next.flac", Generation: m.loadGeneration})
 	if len(ctrl.updates) != 1 || ctrl.updates[0].Title != "next.flac" {
@@ -273,7 +273,7 @@ func TestTrackSwitchImmediatePolicyUnloadsBeforePreparing(t *testing.T) {
 	m, current := currentTrackModel()
 	m.Config.TrackSwitchMode = "immediate"
 	ctrl := &mockMediaCtl{}
-	m.MediaCtl = ctrl
+	attachControls(t, m, ctrl)
 	dispatcherModel(t, m, LoadTrackMsg{Path: "next.flac"})
 	if core(m).Player != nil || !current.closeCalled || m.Audio.CurrentSong != "" || !m.Loading {
 		t.Error("immediate policy did not unload the current player before preparation")

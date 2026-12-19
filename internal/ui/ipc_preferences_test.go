@@ -17,7 +17,7 @@ func TestGUIPreferencesNegotiationAndExplicitRefresh(t *testing.T) {
 	if _, err := fmt.Fprintln(conn, `{"type":"client_hello","client":"neoviolet-gui","protocol":1,"capabilities":["settings_preferences"]}`); err != nil {
 		t.Fatal(err)
 	}
-	m.Update(<-m.ipcServer.Incoming)
+	dispatchWire(m, <-m.ipcServer.Incoming)
 	first := readIPC(t, decoder, "preferences", "")
 	if first["revision"] != float64(1) {
 		t.Fatalf("first preferences: %v", first)
@@ -25,7 +25,7 @@ func TestGUIPreferencesNegotiationAndExplicitRefresh(t *testing.T) {
 	if _, err := fmt.Fprintln(conn, `{"type":"get_state"}`); err != nil {
 		t.Fatal(err)
 	}
-	m.Update(<-m.ipcServer.Incoming)
+	dispatchWire(m, <-m.ipcServer.Incoming)
 	next := readIPC(t, decoder, "preferences", "")
 	if next["revision"] != float64(2) {
 		t.Fatalf("explicit snapshot: %v", next)

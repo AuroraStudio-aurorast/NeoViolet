@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/app"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
@@ -28,7 +29,7 @@ func TestFrontendResumesAfterAutomaticAdvance(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Lyrics.Enabled = false
 	cfg.Accent.AutoAccent = boolPtr(false)
-	m := NewModel("", &cfg, nil, engine, 0)
+	m := NewModel("", &cfg, nil, app.NewHost(engine), 0)
 	defer m.Close()
 	m.selectTracks([]library.Track{{Path: "first.wav"}, {Path: "second.wav"}}, 0)
 	deadline := time.After(3 * time.Second)
@@ -58,13 +59,13 @@ func TestFrontendResumesAfterAutomaticAdvance(t *testing.T) {
 			m.Update(msg)
 		}
 	}
-	if m.Loading || m.Audio.CurrentSong != "second.wav" || m.Audio.CurrentPath() != "second.wav" || m.session.CurrentIndex() != 1 || m.buildPlayState().Title != "second.wav" {
+	if m.Loading || m.Audio.CurrentSong != "second.wav" || m.Audio.CurrentPath() != "second.wav" || m.session.CurrentIndex() != 1 || app.MediaState(engine.Snapshot()).Title != "second.wav" {
 		t.Fatal("display did not catch up with engine")
 	}
-	if _, err := m.ipcRequest(ipc.Message{Type: "play_pause", TrackID: &first}); err == nil || !engine.Snapshot().IsPlaying {
+	if r, ok := m.host.Transport(ipc.Message{Type: "play_pause", TrackID: &first}); !ok || r.Err == nil || !engine.Snapshot().IsPlaying {
 		t.Fatal("stale control affected new track")
 	}
-	if _, err := m.ipcRequest(ipc.Message{Type: "pause"}); err != nil || engine.Snapshot().IsPlaying {
+	if r, ok := m.host.Transport(ipc.Message{Type: "pause"}); !ok || r.Err != nil || engine.Snapshot().IsPlaying {
 		t.Fatal("pause did not reach engine")
 	}
 	m.Close()

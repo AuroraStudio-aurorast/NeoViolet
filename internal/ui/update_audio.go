@@ -23,7 +23,6 @@ func (m *Model) finishAudioLoad() {
 }
 
 func (m *Model) beginDisplay(s playback.Snapshot, startup bool) {
-	m.finishIPCOpen("cancelled", "Superseded by another file")
 	m.loadGeneration = s.LoadID
 	m.preferredLyricFormat = ""
 	if m.Audio.Lyrics != nil {
@@ -39,9 +38,6 @@ func (m *Model) beginDisplay(s playback.Snapshot, startup bool) {
 		m.Anim.Close()
 		m.activeGeneration = s.TrackID
 		m.rebuildProgressBar()
-		if m.MediaCtl != nil {
-			m.MediaCtl.Update(m.buildPlayState())
-		}
 	}
 	m.Loading, m.switchingTrack, m.loadingTick = true, !startup, 0
 	fmt.Fprint(os.Stdout, "\033]9;4;3;0\a")
@@ -58,7 +54,7 @@ func (m *Model) playbackEvent(r playback.Result) tea.Cmd {
 		return nil
 	}
 	s := r.Snapshot
-	if s.LoadID < m.loadGeneration && (r.Event != playback.Accepted || m.driver.Snapshot().TrackID != s.TrackID) {
+	if s.LoadID < m.loadGeneration && (r.Event != playback.Accepted || m.host.Driver().Snapshot().TrackID != s.TrackID) {
 		return nil
 	}
 	if r.Event == playback.Loading && s.LoadID == m.loadGeneration {
@@ -79,14 +75,12 @@ func (m *Model) playbackEvent(r playback.Result) tea.Cmd {
 	case playback.Accepted:
 		if s.LoadID == m.loadGeneration {
 			m.finishAudioLoad()
-			m.finishIPCOpen("succeeded", "")
 		}
 		return m.presentTrack(s)
 	case playback.Failed:
 		m.finishAudioLoad()
 		message := fmt.Sprintf("Failed to load audio: %v", r.Err)
 		m.Error.Set(message, 180)
-		m.finishIPCOpen("failed", message)
 	case playback.PlaybackFailed:
 		m.Error.Set(fmt.Sprintf("Playback failed: %v", r.Err), 120)
 	case playback.Exhausted:
@@ -112,10 +106,7 @@ func (m *Model) restorePlayback(r playback.Result) tea.Cmd {
 		m.finishAudioLoad()
 	}
 	if r.Event == playback.Failed {
-		m.finishIPCOpen("failed", fmt.Sprint(r.Err))
 		m.Error.Set(fmt.Sprintf("Failed to load audio: %v", r.Err), 180)
-	} else if s.HasTrack && !s.Loading {
-		m.finishIPCOpen("succeeded", "")
 	}
 	if s.HasTrack && s.TrackID != m.activeGeneration {
 		return m.presentTrack(s)
@@ -143,9 +134,6 @@ func (m *Model) presentTrack(s playback.Snapshot) tea.Cmd {
 	}
 	if m.Config.Accent.IsEnabled() {
 		cmds = append(cmds, loadAccentCmd(s.Cover, s.TrackID))
-	}
-	if m.MediaCtl != nil {
-		m.MediaCtl.Update(m.buildPlayState())
 	}
 	return tea.Batch(cmds...)
 }

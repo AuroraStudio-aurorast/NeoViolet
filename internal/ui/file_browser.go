@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/app"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 )
 
@@ -84,7 +84,7 @@ func (m *Model) fileBrowserLocation(target string) tea.Cmd {
 	return func() tea.Msg {
 		result := fileBrowserMsg{browser: b, generation: generation, target: target, entries: []browserEntry{}}
 		if audiourl.IsHTTP(target) {
-			if purpose != "audio" || !validRemoteAudioLocation(target) {
+			if purpose != "audio" || !app.ValidOpenLocation(target) {
 				result.err = fmt.Errorf("enter an HTTP(S) audio URL with a host")
 			}
 			return result
@@ -271,17 +271,7 @@ func (m *Model) updateFileBrowser(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-func validRemoteAudioLocation(path string) bool {
-	_, ok := audiourl.Parse(path)
-	return ok && !strings.ContainsFunc(path, unicode.IsSpace)
-}
-func validOpenLocation(path string) bool {
-	if audiourl.IsHTTP(path) {
-		return validRemoteAudioLocation(path)
-	}
-	return isValidAudioPath(path)
-}
-
+func validOpenLocation(path string) bool { return app.ValidOpenLocation(path) }
 func browserErrorText(err error) string {
 	var pathError *os.PathError
 	if errors.As(err, &pathError) {

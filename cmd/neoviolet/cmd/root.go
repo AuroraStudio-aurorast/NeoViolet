@@ -10,7 +10,7 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/fetch"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/mediactl"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/startup"
 	neoviolet "github.com/AuroraStudio-aurorast/neoviolet/internal/ui"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/version"
@@ -96,31 +96,11 @@ func runRoot(_ *cobra.Command, args []string) error {
 		}()
 
 		model := startup.New(filePath, cfg, needsWizard, seekDuration, flagVolume)
+		if mediaCtlEnabled {
+			model.EnableMedia()
+		}
 		defer model.Close()
 		p := tea.NewProgram(model)
-
-		// Bridge OS media control commands (MPRIS on Linux, NowPlaying on macOS) into BubbleTea messages.
-		// MediaCtl is initialized lazily after the program starts to avoid AppKit interaction issues
-		// when the first-run wizard runs before the main program on macOS.
-		if mediaCtlEnabled {
-			go func() {
-				mc, err := mediactl.New()
-				if err != nil {
-					logger.Warn("mediactl: deferred new failed", "err", err)
-					return
-				}
-				cmdChan, err := mc.Start()
-				if err != nil {
-					logger.Error("mediactl: start failed", "err", err)
-					return
-				}
-				// Hand the controller to the event loop (thread-safe via p.Send)
-				p.Send(neoviolet.MediaCtlReadyMsg{Controller: mc})
-				for cmd := range cmdChan {
-					p.Send(neoviolet.MediaCtlMsg{Command: cmd})
-				}
-			}()
-		}
 
 		// Binary stdin and the line-oriented path listener must not share a pipe.
 		if filePath != "-" {

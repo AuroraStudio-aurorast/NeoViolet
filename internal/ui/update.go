@@ -58,10 +58,6 @@ func updateDispatcher(m *Model, msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.playbackEvent(msg), m.waitPlayback())
 	case AccentApplyMsg:
 		return handleAccentApply(m, msg)
-	case MediaCtlMsg:
-		return handleMediaCtlCmd(m, msg)
-	case MediaCtlReadyMsg:
-		return handleMediaCtlReady(m, msg)
 	case LoadTrackMsg:
 		return handleLoadTrack(m, msg)
 	case anim.LoadedMsg:
@@ -98,11 +94,6 @@ func handleTick(m *Model) (tea.Model, tea.Cmd) {
 
 	if m.Loading || m.LyricsFetching || (m.Anim != nil && m.Anim.Loading) {
 		m.loadingTick++
-	}
-
-	// Push current playback state to OS media control layer (MPRIS on Linux)
-	if m.MediaCtl != nil {
-		m.MediaCtl.Update(m.buildPlayState())
 	}
 
 	// Stream lyrics to GUI for desktop lyrics overlay. A changed signature goes

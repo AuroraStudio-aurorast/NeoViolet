@@ -66,7 +66,7 @@ func TestRepeatOneManualKeysStillNavigate(t *testing.T) {
 		m := loadedModeQueue(t, config.PlaybackRepeatOne)
 		var cmd tea.Cmd
 		if media {
-			_, cmd = handleMediaCtlCmd(m, MediaCtlMsg{Command: mediactl.Command{Type: mediactl.CmdNext}})
+			_, cmd = dispatchMedia(m, mediactl.Command{Type: mediactl.CmdNext})
 		} else {
 			cmd = pageKey(m, '>', ">")
 		}

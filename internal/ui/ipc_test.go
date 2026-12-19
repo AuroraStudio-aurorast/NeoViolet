@@ -81,7 +81,7 @@ func TestIPCDispatchDoesNotWaitForPlaybackTick(t *testing.T) {
 	if _, err := fmt.Fprintln(conn, `{"type":"play_pause"}`); err != nil {
 		t.Fatal(err)
 	}
-	m.Update(<-m.ipcServer.Incoming)
+	dispatchWire(m, <-m.ipcServer.Incoming)
 	if !player.pauseCalled {
 		t.Fatal("IPC request waited for playback tick")
 	}
@@ -105,7 +105,7 @@ func requestIPC(t *testing.T, m *Model, conn net.Conn, raw string) {
 	if _, err := fmt.Fprintln(conn, raw); err != nil {
 		t.Fatal(err)
 	}
-	m.Update(<-m.ipcServer.Incoming)
+	dispatchWire(m, <-m.ipcServer.Incoming)
 }
 
 func TestIPCReportsInvalidCommandAndInitialStateWithoutLyrics(t *testing.T) {
@@ -187,7 +187,7 @@ func TestPlaybackInputsKeepActualStateAndVolumePersistenceConsistent(t *testing.
 	player := &mockPlayer{duration: time.Minute, playing: true}
 	mountPlayer(m, player)
 	m.Audio.Duration = time.Minute
-	m.Update(MediaCtlMsg{Command: mediactl.Command{Type: mediactl.CmdSetVolume, Volume: 0.25}})
+	dispatchMedia(m, mediactl.Command{Type: mediactl.CmdSetVolume, Volume: 0.25})
 	if m.Audio.Volume != 0.25 || m.Components.VolumeBar.Percent() != 0.25 || m.Config.DefaultVolume != 0.25 {
 		t.Fatal("system volume diverged from player controls")
 	}
