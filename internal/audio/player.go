@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 
@@ -27,7 +28,7 @@ var speakerSampleRate beep.SampleRate
 
 func ensureSpeakerInit(sampleRate beep.SampleRate) error {
 	initSpeakerOnce.Do(func() {
-		initSpeakerErr = speaker.Init(sampleRate, sampleRate.N(time.Second/10))
+		initSpeakerErr = speaker.Init(sampleRate, speakerBufferFrames(runtime.GOOS, sampleRate))
 		if initSpeakerErr == nil {
 			speakerSampleRate = sampleRate
 		}

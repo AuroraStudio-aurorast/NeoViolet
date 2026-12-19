@@ -1,12 +1,23 @@
 package audio
 
 import (
+	"time"
+
 	"github.com/gopxl/beep/v2"
 	"github.com/gopxl/beep/v2/effects"
 	"github.com/gopxl/beep/v2/speaker"
 )
 
 var playToSpeaker = speaker.Play
+
+func speakerBufferFrames(goos string, rate beep.SampleRate) int {
+	if goos == "darwin" {
+		// Beep gives half the buffer to AudioQueue. Leave more time for
+		// refills during Space switches and foreground app changes.
+		return rate.N(250 * time.Millisecond)
+	}
+	return rate.N(100 * time.Millisecond)
+}
 
 // attachOutput submits a fresh control, replacing only this player's previous
 // entry. A fresh entry also handles playback after the mixer drained the old one.

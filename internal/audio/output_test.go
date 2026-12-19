@@ -13,6 +13,23 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/synth"
 )
 
+func TestSpeakerBufferFrames(t *testing.T) {
+	for _, tc := range []struct {
+		goos string
+		rate beep.SampleRate
+		want int
+	}{
+		{"darwin", 44100, 11025},
+		{"darwin", 48000, 12000},
+		{"linux", 44100, 4410},
+		{"windows", 48000, 4800},
+	} {
+		if got := speakerBufferFrames(tc.goos, tc.rate); got != tc.want {
+			t.Errorf("%s at %d Hz: got %d frames, want %d", tc.goos, tc.rate, got, tc.want)
+		}
+	}
+}
+
 type outputSynth struct {
 	playErr  error
 	paused   bool
