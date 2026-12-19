@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"fmt"
 	"time"
 
 	"charm.land/bubbles/v2/progress"
@@ -10,6 +9,8 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/anim"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/engine"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
 func updateDispatcher(m *Model, msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -33,8 +34,8 @@ func updateDispatcher(m *Model, msg tea.Msg) (tea.Model, tea.Cmd) {
 	case playbackSavedMsg:
 		m.finishPlaybackSave(msg)
 		return m, nil
-	case settingsLyricsMsg:
-		return m, m.applySettingsLyrics(msg)
+	case engine.Result:
+		return m, m.completeLyrics(msg)
 	case ipc.Event:
 		return handleIPCEvent(m, msg)
 	case TickMsg:
@@ -53,23 +54,12 @@ func updateDispatcher(m *Model, msg tea.Msg) (tea.Model, tea.Cmd) {
 		return handleSeek(m, msg)
 	case ErrorMsg:
 		return handleError(m, msg)
-	case AudioLoadFailedMsg:
-		return handleAudioLoadFailed(m, msg)
-	case AudioLoadedMsg:
-		return handleAudioLoaded(m, msg)
-	case repeatRewoundMsg:
-		m.finishRepeatRewind(msg)
-		return m, nil
+	case playback.Result:
+		return m, tea.Batch(m.playbackEvent(msg), m.waitPlayback())
 	case AccentApplyMsg:
 		return handleAccentApply(m, msg)
-	case MediaCtlMsg:
-		return handleMediaCtlCmd(m, msg)
-	case MediaCtlReadyMsg:
-		return handleMediaCtlReady(m, msg)
 	case LoadTrackMsg:
 		return handleLoadTrack(m, msg)
-	case FetchLyricsResultMsg:
-		return handleFetchLyricsResult(m, msg)
 	case anim.LoadedMsg:
 		return handleAnimLoaded(m, msg)
 	default:
@@ -106,17 +96,12 @@ func handleTick(m *Model) (tea.Model, tea.Cmd) {
 		m.loadingTick++
 	}
 
-	// Push current playback state to OS media control layer (MPRIS on Linux)
-	if m.MediaCtl != nil {
-		m.MediaCtl.Update(m.buildPlayState())
-	}
-
 	// Stream lyrics to GUI for desktop lyrics overlay. A changed signature goes
 	// out at once; progress goes out on its own cadence, because the overlay
 	// highlights each word from elapsed without the line changing. Sends even
 	// when lyrics are nil so the GUI can clear stale display.
 	if m.DesktopLyricsEnabled && m.ipcServer != nil {
-		lines := buildLyricLinesJSON(m.Audio.Lyrics, m.Audio.Elapsed)
+		lines := lyricWindowJSON(m.Audio.Lyrics, m.Audio.lyricTimeline(), m.Audio.Elapsed)
 		sig := lyricSig(lines, m.Audio.LyricNextIndex)
 		now := time.Now()
 		changed := sig != m.Audio.LastSentLyricSig
@@ -171,33 +156,11 @@ func handleVolume(m *Model, msg VolumeMsg) (tea.Model, tea.Cmd) {
 }
 
 func handleSeek(m *Model, msg SeekMsg) (tea.Model, tea.Cmd) {
-	if m.Audio.Player == nil {
-		return m, nil
+	if m.Audio.HasPlayer() {
+		m.seek(msg.Position, msg.Relative)
 	}
-
-	currentPos := m.Audio.Player.Position()
-	var newPos time.Duration
-	if msg.Relative {
-		newPos = currentPos + msg.Position
-	} else {
-		newPos = msg.Position
-	}
-
-	if newPos < 0 {
-		newPos = 0
-	}
-	if newPos > m.Audio.Duration {
-		newPos = m.Audio.Duration
-	}
-
-	logger.Debug("Seek", "from", currentPos, "to", newPos)
-	if err := m.Audio.SeekPlayer(newPos); err != nil {
-		m.Error.Set(fmt.Sprintf("Seek failed: %v", err), 120)
-	}
-
 	return m, nil
 }
-
 func handleError(m *Model, msg ErrorMsg) (tea.Model, tea.Cmd) {
 	m.Error.Set(msg.Message, msg.Timer)
 	return m, nil

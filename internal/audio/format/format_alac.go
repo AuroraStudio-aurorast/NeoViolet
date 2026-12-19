@@ -11,12 +11,14 @@ import (
 func init() {
 	registerFormat(formatHandler{
 		extensions: []string{".m4a"},
+		mimeTypes:  []string{"audio/mp4", "audio/x-m4a"},
+		probe:      probeMP4,
 		decodeSeeker: func(r io.ReadSeeker) (beep.StreamSeekCloser, beep.Format, error) {
 			return alacstream.DecodeM4A(r)
 		},
 	})
 	registerFTYPProbe(func(buf []byte, n int) (string, bool) {
-		if n < 8 {
+		if n < 12 {
 			return "", false
 		}
 		knownTypes := map[string]bool{

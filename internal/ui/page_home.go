@@ -57,7 +57,7 @@ func (m *Model) renderHome(c *pageCanvas, focused bool) {
 		if start+n == cursor {
 			marker = "▸ "
 		}
-		if m.Audio.Player != nil && m.Audio.Player.Path() == track.Path {
+		if m.Audio.HasPlayer() && m.Audio.CurrentPath() == track.Path {
 			marker += "♪ "
 		}
 		c.pair(y, x, listW, marker+browserDisplayText(track.Title), trackClock(track))

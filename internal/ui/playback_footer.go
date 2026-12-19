@@ -43,8 +43,8 @@ func (m *Model) playbackStatusLabel() string {
 		separator = "  ·  "
 	}
 	if m.hasAudioTrack() {
-		if index := m.session.currentIndex(); index >= 0 {
-			position := fmt.Sprintf("%02d / %02d", index+1, len(m.session.entries))
+		if index := m.session.CurrentIndex(); index >= 0 {
+			position := fmt.Sprintf("%02d / %02d", index+1, len(m.session.Entries))
 			label += footerTextStyle.Render(separator + position)
 		}
 	}

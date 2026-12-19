@@ -8,14 +8,10 @@ import (
 )
 
 func init() {
-	RegisterParser("eslrc", &eslrcParser{})
+	RegisterParser(FormatDescriptor{Name: "eslrc", DisplayName: "Enhanced Synced Lyrics File", Source: Sidecar, Extensions: []string{".eslrc"}, LyricParser: &eslrcParser{}})
 }
 
 type eslrcParser struct{}
-
-func (p *eslrcParser) FindSidecar(audioPath string) string {
-	return findSidecarWithExt(audioPath, ".eslrc")
-}
 
 func (p *eslrcParser) Parse(r io.Reader, sourcePath string) (*Data, error) {
 	data, err := readAllWithLimit(r)

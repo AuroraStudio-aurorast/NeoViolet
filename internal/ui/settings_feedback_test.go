@@ -109,7 +109,7 @@ func TestSettingsGUIFeedbackTracksRefreshAndRestartRequired(t *testing.T) {
 	editRealSetting(t, m, "Terminal font size", "20")
 	completeSettingsCmd(t, m, m.saveSettings(false))
 	old := uint64(readIPC(t, decoder, "preferences", "")["revision"].(float64))
-	_, _ = m.ipcRequest(ipc.Message{Type: "get_state"})
+	requestIPC(t, m, conn, `{"type":"get_state"}`)
 	current := uint64(readIPC(t, decoder, "preferences", "")["revision"].(float64))
 	_, _ = m.ipcRequest(ipc.Message{Type: "preferences_applied", Revision: old, Status: "applied"})
 	if !strings.Contains(m.Info.Message, "updating GUI") {

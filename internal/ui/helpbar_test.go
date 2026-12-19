@@ -13,7 +13,7 @@ import (
 
 func TestHelpBar_NormalHintsRemainReadableOnTheFrameGradient(t *testing.T) {
 	m := setupModel()
-	m.Audio.Player = &mockPlayer{}
+	mountPlayer(m, &mockPlayer{})
 	for _, size := range [][2]int{{68, 17}, {80, 24}, {120, 32}} {
 		m = sized(t, m, size[0], size[1])
 		for _, focus := range []Focus{FocusTabBar, FocusContent, FocusFooter} {
@@ -46,7 +46,7 @@ func TestHelpBar_NormalHintsRemainReadableOnTheFrameGradient(t *testing.T) {
 
 func TestHelpBar_FollowsFocus(t *testing.T) {
 	m := setupModel()
-	m.Audio.Player = &mockPlayer{}
+	mountPlayer(m, &mockPlayer{})
 	m.UI.Width = 160
 
 	for _, tt := range []struct {
@@ -76,7 +76,7 @@ func TestHelpBar_FollowsFocus(t *testing.T) {
 func TestHelpBar_FollowsPlaybackKey(t *testing.T) {
 	m := setupModel()
 	m.UI.Width = 160
-	m.Audio.Player = &mockPlayer{}
+	mountPlayer(m, &mockPlayer{})
 	if got := stripANSI(renderHelp(m)); !strings.Contains(got, "space play") || strings.Contains(got, "pause") {
 		t.Fatalf("paused help = %q", got)
 	}
@@ -115,7 +115,7 @@ func TestHelpBar_HidesUnavailableActions(t *testing.T) {
 
 func TestHelpBar_StaysOneRowAcrossResize(t *testing.T) {
 	m := setupModel()
-	m.Audio.Player = &mockPlayer{}
+	mountPlayer(m, &mockPlayer{})
 	m.Audio.IsPlaying = true
 	for _, width := range []int{68, 80, 120, 68} {
 		m.UI.Width = width

@@ -80,8 +80,8 @@ also runs `govulncheck`, which has no local target.
 | Concern | Add it via | Current set |
 | --- | --- | --- |
 | Audio format | `registerFormat` + `register*Probe` in `internal/audio/format` | `grep -rn 'registerFormat(' internal/audio` |
-| Lyrics format | `LyricParser` + `RegisterParser` in `internal/lyrics` | `grep -rn 'RegisterParser(' internal/lyrics` |
-| Lyric source | one provider in `internal/lyrics/fetch`, no registry | `ls internal/lyrics/fetch` |
+| Lyrics format | `RegisterParser` with a `FormatDescriptor` and `LyricParser` in `internal/lyrics` | `grep -rn 'RegisterParser(' internal/lyrics` |
+| Lyric source | `Request` and `Resolver` in `internal/lyrics/engine`, online providers implement `Provider` | `go doc ./internal/lyrics/engine` |
 | Keybinding | `KeyMap` entry plus a handler in `internal/ui` | `grep -rn 'KeyMap' internal/ui` |
 | TUI styling | Lipgloss style beside its peers in `internal/ui` | `grep -rn 'lipgloss.Style' internal/ui` |
 | GUI action or dialog | Iced message → update → view | `tools/neoviolet-gui` |

@@ -15,12 +15,12 @@ import (
 // Remote MP2 caches the entire decoded stream as stereo float64 samples.
 const maxRemoteMP2PCMBytes = 256 * 1024 * 1024
 
-// DecodeCachedAudio lets cancellation stop decoder setup. After setup, the
-// returned stream owns its reader and no longer depends on the load context.
-func (fd *Decoder) DecodeCachedAudio(ctx context.Context, r io.ReadSeekCloser, ext string) (beep.StreamSeekCloser, beep.Format, error) {
+// DecodeContext borrows r through stream.Close. Only setup is cancellable.
+func (fd *Decoder) DecodeContext(ctx context.Context, r io.ReadSeeker, ext string, remote bool) (beep.StreamSeekCloser, beep.Format, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, beep.Format{}, err
 	}
+
 	var stream beep.StreamSeekCloser
 	var spec beep.Format
 	var err error
@@ -33,8 +33,8 @@ func (fd *Decoder) DecodeCachedAudio(ctx context.Context, r io.ReadSeekCloser, e
 			stream = ape
 		}
 	} else {
-		reader := &loadingAudioReader{ReadSeekCloser: r, ctx: ctx}
-		if ext == ".mp2" {
+		reader := &loadingAudioReader{ReadSeeker: r, ctx: ctx}
+		if remote && ext == ".mp2" {
 			var mp2 *mp2stream.Streamer
 			mp2, spec, err = mp2stream.DecodeMP2WithLimit(reader, maxRemoteMP2PCMBytes)
 			if err == nil {
@@ -57,7 +57,7 @@ func (fd *Decoder) DecodeCachedAudio(ctx context.Context, r io.ReadSeekCloser, e
 // Decoders can keep this reader for playback. Its context is cleared before
 // the stream is handed off to the player.
 type loadingAudioReader struct {
-	io.ReadSeekCloser
+	io.ReadSeeker
 	ctx context.Context
 }
 
@@ -67,7 +67,7 @@ func (r *loadingAudioReader) Read(buf []byte) (int, error) {
 			return 0, err
 		}
 	}
-	return r.ReadSeekCloser.Read(buf)
+	return r.ReadSeeker.Read(buf)
 }
 
 func (r *loadingAudioReader) Seek(offset int64, whence int) (int64, error) {
@@ -76,5 +76,7 @@ func (r *loadingAudioReader) Seek(offset int64, whence int) (int64, error) {
 			return 0, err
 		}
 	}
-	return r.ReadSeekCloser.Seek(offset, whence)
+	return r.ReadSeeker.Seek(offset, whence)
 }
+
+func (*loadingAudioReader) Close() error { return nil }

@@ -8,10 +8,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
-
 	"github.com/WhatDamon/go-nvaa-codec/photosensitivity"
 	"github.com/WhatDamon/go-nvaa-codec/player"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/anim"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
@@ -497,7 +496,7 @@ func TestAnimAuto_StartsTheTrackNamedOnTheCommandLine(t *testing.T) {
 			if m.Anim.Loading {
 				t.Error("animation started before startup audio was accepted")
 			}
-			handleAudioLoaded(m, AudioLoadedMsg{Player: &mockPlayer{path: path}, Path: path})
+			deliver(m, AudioLoadedMsg{Player: &mockPlayer{path: path}, Path: path, Generation: m.loadGeneration})
 
 			if got := m.Anim.Loading; got != tc.wantStart {
 				t.Errorf("animation loading = %v, want %v", got, tc.wantStart)
@@ -526,7 +525,7 @@ func TestAnimAuto_FollowsATrackChange(t *testing.T) {
 			if m.Anim.Loading {
 				t.Error("animation started before replacement audio was accepted")
 			}
-			handleAudioLoaded(m, AudioLoadedMsg{Player: &mockPlayer{path: path}, Path: path, Generation: m.loadGeneration})
+			deliver(m, AudioLoadedMsg{Player: &mockPlayer{path: path}, Path: path, Generation: m.loadGeneration})
 
 			if got := m.Anim.Loading; got != tc.wantStart {
 				t.Errorf("animation loading = %v, want %v", got, tc.wantStart)

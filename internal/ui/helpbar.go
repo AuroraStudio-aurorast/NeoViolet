@@ -25,7 +25,7 @@ func shortHelpBindings(m *Model) []key.Binding {
 		bindings = append(bindings, tabs)
 	case FocusFooter:
 		bindings = append(bindings, keys.PlaybackMode)
-		if m.Audio.Player != nil && m.UI.Width >= 80 {
+		if m.Audio.HasPlayer() && m.UI.Width >= 80 {
 			seek := keys.SeekForward
 			seek.SetHelp("←/→", "seek")
 			bindings = append(bindings, seek)
@@ -35,7 +35,7 @@ func shortHelpBindings(m *Model) []key.Binding {
 		bindings = append(bindings, volume)
 	}
 
-	if m.Audio.Player != nil {
+	if m.Audio.HasPlayer() {
 		play := keys.Play
 		if m.Audio.IsPlaying {
 			play = keys.Pause

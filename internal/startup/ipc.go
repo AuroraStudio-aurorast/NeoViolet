@@ -15,11 +15,17 @@ func (m *Model) waitIPC() tea.Cmd {
 		return nil
 	}
 	return func() tea.Msg {
-		event, ok := <-m.server.Incoming
-		if !ok {
-			return nil
+		// One reader preserves wire order. Once ready, service consecutive
+		// transport requests without waiting for a terminal render or tick.
+		for event := range m.server.Incoming {
+			if h := m.ready.Load(); h != nil {
+				if _, handled := h.HandleIPC(event); handled {
+					continue
+				}
+			}
+			return event
 		}
-		return event
+		return nil
 	}
 }
 

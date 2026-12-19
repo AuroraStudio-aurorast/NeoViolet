@@ -3,195 +3,146 @@ package ui
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/anim"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
 func (m *Model) finishAudioLoad() {
-	m.pendingLoad.cancel()
-	m.pendingLoad = nil
-	if m.rewindLoad != nil {
+	if m.Audio.Loading {
 		return
 	}
-	// Only startup draws on the normal screen. Runtime loads leave cleanup
-	// to the renderer so its cached helpbar still matches the terminal.
 	if m.Loading && !m.switchingTrack {
 		fmt.Fprint(os.Stdout, "\033[2K\r")
 	}
-	m.Loading = false
-	m.switchingTrack = false
+	m.Loading, m.switchingTrack = false, false
 	fmt.Fprint(os.Stdout, "\033]9;4;0;0\a")
 }
 
-func handleAudioLoadFailed(m *Model, msg AudioLoadFailedMsg) (tea.Model, tea.Cmd) {
-	if m.exiting || msg.Generation != m.loadGeneration {
-		return m, nil
+func (m *Model) beginDisplay(s playback.Snapshot, startup bool) {
+	m.loadGeneration = s.LoadID
+	m.preferredLyricFormat = ""
+	if m.Audio.Lyrics != nil {
+		m.preferredLyricFormat = m.Audio.Lyrics.Format
 	}
-	m.finishAudioLoad()
-	m.failQueueLoad()
-	m.Error.Set(msg.Message, msg.Timer)
-	m.finishIPCOpen("failed", msg.Message)
-	return m, nil
+	if !s.HasTrack && s.TrackID != m.activeGeneration {
+		m.followTrackAnimation = m.followTrackAnimation || m.animVisible() || m.animAuto() || m.Anim.Loading
+		m.heldTrackAnimation = m.heldTrackAnimation || m.Anim.Held()
+		m.cancelLyricRequest()
+		m.Audio.resetTrackDisplay()
+		m.Accent = nil
+		m.LyricsFetching = false
+		m.Anim.Close()
+		m.activeGeneration = s.TrackID
+		m.rebuildProgressBar()
+	}
+	m.Loading, m.switchingTrack, m.loadingTick = true, !startup, 0
+	fmt.Fprint(os.Stdout, "\033]9;4;3;0\a")
 }
 
-func handleAudioLoaded(m *Model, msg AudioLoadedMsg) (tea.Model, tea.Cmd) {
-	if m.exiting || msg.Generation != m.loadGeneration {
-		discardAudioLoaded(msg)
-		return m, nil
+func (m *Model) playbackEvent(r playback.Result) tea.Cmd {
+	if m.exiting {
+		return nil
 	}
-	if msg.load != nil && !msg.load.claimPlayer() {
-		return m, nil
+	if r.Resync {
+		return m.restorePlayback(r)
 	}
-
-	if err := m.applyEffectsTo(msg.Player); err != nil {
-		_ = msg.Player.Close()
+	if r.Event == playback.Canceled || r.Event == playback.Unchanged {
+		return nil
+	}
+	s := r.Snapshot
+	if s.LoadID < m.loadGeneration && (r.Event != playback.Accepted || m.host.Driver().Snapshot().TrackID != s.TrackID) {
+		return nil
+	}
+	if r.Event == playback.Loading && s.LoadID == m.loadGeneration {
+		return nil
+	}
+	m.project(s)
+	switch r.Event {
+	case playback.Loading:
+		m.beginDisplay(s, false)
+	case playback.Rewinding:
+		m.loadGeneration = s.LoadID
+		m.Loading, m.switchingTrack, m.loadingTick = true, true, 0
+	case playback.Rewound:
 		m.finishAudioLoad()
-		m.failQueueLoad()
-		message := fmt.Sprintf("Failed to apply effects: %v", err)
-		m.Error.Set(message, 180)
-		m.finishIPCOpen("failed", message)
-		return m, nil
-	}
-	current := m.Audio.Player
-	wasPlaying := current != nil && current.IsPlaying()
-	if wasPlaying {
-		current.Pause()
-	}
-	msg.Player.SetVolume(m.Audio.Volume)
-	if err := msg.Player.Play(); err != nil {
-		_ = msg.Player.Close()
-		message := fmt.Sprintf("Failed to start playback: %v", err)
-		if wasPlaying {
-			if resumeErr := current.Play(); resumeErr != nil {
-				message += fmt.Sprintf("; failed to resume current track: %v", resumeErr)
-			}
-			m.Audio.IsPlaying = current.IsPlaying()
+		if r.Err != nil {
+			m.Error.Set(fmt.Sprintf("Repeat failed: %v", r.Err), 120)
 		}
+	case playback.Accepted:
+		if s.LoadID == m.loadGeneration {
+			m.finishAudioLoad()
+		}
+		return m.presentTrack(s)
+	case playback.Failed:
 		m.finishAudioLoad()
-		m.failQueueLoad()
+		message := fmt.Sprintf("Failed to load audio: %v", r.Err)
 		m.Error.Set(message, 180)
-		m.finishIPCOpen("failed", message)
-		return m, nil
+	case playback.PlaybackFailed:
+		m.Error.Set(fmt.Sprintf("Playback failed: %v", r.Err), 120)
+	case playback.Exhausted:
+		m.Info.Set("No other shuffle tracks could be loaded. Press Next to retry.", 120)
+	case playback.Ended:
+		m.Info.Set("End of session queue", 90)
 	}
+	return nil
+}
 
-	m.cancelRewind()
-	m.finishAudioLoad()
-	m.Audio.Close()
-	m.Audio.Reset()
+// A stalled renderer may outlive many complete songs. Rebuild the active
+// presentation once, leaving newer requests and their receipts untouched.
+func (m *Model) restorePlayback(r playback.Result) tea.Cmd {
+	s := r.Snapshot
+	if s.LoadID < m.loadGeneration {
+		return nil
+	}
+	m.project(s)
+	if s.LoadID > m.loadGeneration {
+		m.beginDisplay(s, false)
+	}
+	if !s.Loading {
+		m.finishAudioLoad()
+	}
+	if r.Event == playback.Failed {
+		m.Error.Set(fmt.Sprintf("Failed to load audio: %v", r.Err), 180)
+	}
+	if s.HasTrack && s.TrackID != m.activeGeneration {
+		return m.presentTrack(s)
+	}
+	return nil
+}
+
+func (m *Model) presentTrack(s playback.Snapshot) tea.Cmd {
+	m.cancelLyricRequest()
+	m.Audio.resetTrackDisplay()
 	m.Audio.LastSentLyricSig = ""
 	m.Accent = nil
-	m.activeGeneration = msg.Generation
-	m.rebuildProgressBar()
-	m.LyricsFetching = false
-	m.fetchCmd = nil
-	m.Audio.Player = msg.Player
-	m.Audio.Duration = msg.Player.Duration()
-
-	if msg.Player.Title() != "" {
-		m.Audio.CurrentSong = msg.Player.Title()
-		logger.Info("Audio loaded", "title", msg.Player.Title(), "artist", msg.Player.Artist())
-	} else {
-		m.Audio.CurrentSong = filepath.Base(audiourl.Redact(msg.Path))
-		logger.Info("Audio loaded (no tags)", "file", filepath.Base(audiourl.Redact(msg.Path)))
-	}
-	if msg.Player.Artist() != "" {
-		m.Audio.Artist = msg.Player.Artist()
-	} else {
+	m.activeGeneration = s.TrackID
+	m.Audio.CurrentSong, m.Audio.Artist, m.Audio.Album = s.Title, s.Artist, s.Album
+	if m.Audio.Artist == "" {
 		m.Audio.Artist = "Unknown Artist"
 	}
-	if msg.Player.Album() != "" {
-		m.Audio.Album = msg.Player.Album()
-	}
-
-	m.acceptQueueTrack(msg.Path)
-	m.Audio.IsPlaying = true
-
-	// Apply --seek flag: seek to initial position after playing starts
-	if m.pendingSeek > 0 {
-		seekPos := m.pendingSeek
-		if seekPos > m.Audio.Duration {
-			seekPos = m.Audio.Duration
-		}
-		logger.Info("Initial seek", "to", seekPos)
-		_ = m.Audio.SeekPlayer(seekPos)
-		m.pendingSeek = 0
-	}
-
+	m.pages.cursors[1] = max(0, m.session.CurrentIndex())
+	m.rebuildProgressBar()
+	m.LyricsFetching = false
+	cmds := []tea.Cmd{m.loadTrackAnimation(s.Path)}
 	if m.Config.Lyrics.Enabled {
-		preferred := m.preferredLyricFormat
+		cmds = append(cmds, m.loadTrackLyrics(s.Path, m.preferredLyricFormat))
 		m.preferredLyricFormat = ""
-		var data *lyrics.Data
-		var err error
-		if !audiourl.IsHTTP(msg.Path) {
-			data, err = lyrics.FindAndParsePreferred(msg.Path, m.Config.Lyrics.FormatPriority, preferred)
-		}
-		if err != nil {
-			m.Error.Set(fmt.Sprintf("Failed to parse lyrics: %v", err), 180)
-		} else if data != nil {
-			m.Audio.Lyrics = data
-			m.Audio.LyricIndex = -1
-			m.Audio.ShowLyrics = true
-		} else if cmd := m.maybeFetchLyrics(msg.Path); cmd != nil {
-			m.fetchCmd = cmd
-		}
-	}
-
-	m.finishIPCOpen("succeeded", "")
-	cmds := []tea.Cmd{m.loadTrackAnimation(msg.Path)}
-	if m.fetchCmd != nil {
-		cmds = append(cmds, m.fetchCmd)
-		m.fetchCmd = nil
 	}
 	if m.Config.Accent.IsEnabled() {
-		cmds = append(cmds, loadAccentCmd(msg.Player, m.activeGeneration))
+		cmds = append(cmds, loadAccentCmd(s.Cover, s.TrackID))
 	}
-	if m.MediaCtl != nil {
-		m.MediaCtl.Update(m.buildPlayState())
-	}
-	return m, tea.Batch(cmds...)
+	return tea.Batch(cmds...)
 }
 
-// handleLoadTrack prepares a replacement while the current track stays active.
 func handleLoadTrack(m *Model, msg LoadTrackMsg) (tea.Model, tea.Cmd) {
 	if m.exiting {
 		return m, nil
 	}
-	m.finishIPCOpen("cancelled", "Superseded by another file")
-	logger.Info("Loading new track", "path", audiourl.Redact(msg.Path))
-	m.loadGeneration++
-	m.queueIntent = nil
-	m.pendingSeek = 0
-	if m.Audio.Lyrics != nil {
-		m.preferredLyricFormat = m.Audio.Lyrics.Format
-	} else {
-		m.preferredLyricFormat = ""
-	}
-	if m.Config.TrackSwitchMode == config.TrackSwitchImmediate {
-		m.cancelRewind()
-		m.followTrackAnimation = m.followTrackAnimation || m.animVisible() || m.animAuto() || m.Anim.Loading
-		m.heldTrackAnimation = m.heldTrackAnimation || m.Anim.Held()
-		m.Audio.Close()
-		m.Audio.Reset()
-		m.Accent = nil
-		m.LyricsFetching = false
-		m.Anim.Close()
-		m.activeGeneration = m.loadGeneration
-		m.rebuildProgressBar()
-		if m.MediaCtl != nil {
-			m.MediaCtl.Update(m.buildPlayState())
-		}
-	}
-	m.Loading = true
-	m.loadingTick = 0
-	m.switchingTrack = true
-	return m, m.startAudioLoad(msg.Path)
+	return m, m.navigate(playback.Command{Kind: playback.Open, Path: msg.Path})
 }
 
 // Sidecars follow accepted audio only: a failed replacement leaves the current

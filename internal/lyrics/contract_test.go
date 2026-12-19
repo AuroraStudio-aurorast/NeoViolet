@@ -264,10 +264,7 @@ func runInvariants(t *testing.T, d *Data, e expectation, skip map[string]bool) {
 
 		// C7: A non-empty line is reachable at its own Time.
 		if !skip["C7"] && strings.TrimSpace(l.Part(0)) != "" {
-			saved := d.AgentFilter
-			d.AgentFilter = ""
 			active := d.ActiveLines(l.Time)
-			d.AgentFilter = saved
 			if len(active) == 0 {
 				t.Errorf("C7 %s: not active at its own Time %v", tag, l.Time)
 			}

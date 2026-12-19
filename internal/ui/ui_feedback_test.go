@@ -52,7 +52,7 @@ func TestCompletionSelectionUsesForegroundWithoutLeakingFooterText(t *testing.T)
 		}
 	}
 	m.Audio.CurrentSong = "This underlying song must be erased"
-	m.Audio.Player = &mockPlayer{}
+	mountPlayer(m, &mockPlayer{})
 	plan := m.layoutPlan()
 	frame := stripANSI(m.View().Content)
 	lines := strings.Split(frame, "\n")
@@ -69,7 +69,7 @@ func TestLyricEmptyStatesKeepActionVisibleInNarrowPanels(t *testing.T) {
 		m.Audio.Lyrics, m.Audio.ActiveLyricLines = nil, nil
 		want := []string{"No lyrics for this track", ":lrc switch online"}
 		if noTrack {
-			m.Audio.Player = nil
+			mountPlayer(m, nil)
 			want = []string{"No track loaded", ":open <path>"}
 		}
 		for _, height := range []int{4, 10, 17} {

@@ -16,6 +16,7 @@ type Opts struct {
 	BaseURL     string
 	Timeout     time.Duration
 	InsecureTLS bool
+	BypassDisk  bool // refresh must not read a record written after invalidation
 	Basic       bool // basic content validation tier
 	Cache       *Cache
 	RateLimit   *RateLimit
@@ -37,16 +38,21 @@ func Lyrics(ctx context.Context, meta TrackMeta, opts Opts) (*lyrics.Data, error
 	sig := Sign(meta.Title, meta.Artist, meta.Album, meta.Duration)
 
 	// Disk cache first (0 requests).
-	if cf, ok := Load(sig, f.baseURL); ok {
-		if cf.State == "found" {
-			if data, err := lyricsFromCacheFile(cf); err == nil {
-				opts.Cache.Store(sig, CacheFound, data)
-				return data, nil
+	if !opts.BypassDisk {
+		if cf, ok := Load(sig, f.baseURL); ok {
+			switch cf.State {
+			case "found":
+				if data, err := lyricsFromCacheFile(cf); err == nil {
+					opts.Cache.Store(sig, CacheFound, data)
+					return data, nil
+				}
+			case "notfound", "instrumental":
+				opts.Cache.Store(sig, CacheNotFound, nil)
+				return nil, ErrNotFound
 			}
+			// A corrupt positive record is a cache miss. A negative result must
+			// come from the provider, never from a parser or cache failure.
 		}
-		// negative or instrumental record: no lyrics
-		opts.Cache.Store(sig, CacheNotFound, nil)
-		return nil, ErrNotFound
 	}
 
 	track, err := f.client.Get(ctx, meta)
@@ -67,6 +73,9 @@ func (f *fetcher) searchFallback(ctx context.Context, meta TrackMeta, sig string
 		return nil, err
 	}
 	best := pickBest(items, meta)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if best == nil {
 		f.storeNegative(sig, "notfound")
 		return nil, ErrNoMatch
@@ -75,7 +84,10 @@ func (f *fetcher) searchFallback(ctx context.Context, meta TrackMeta, sig string
 }
 
 // trackResult validates, parses and caches a matched track.
-func (f *fetcher) trackResult(_ context.Context, track Track, meta TrackMeta, sig string, cache bool) (*lyrics.Data, error) {
+func (f *fetcher) trackResult(ctx context.Context, track Track, meta TrackMeta, sig string, cache bool) (*lyrics.Data, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if IsInstrumental(track) {
 		f.storeNegative(sig, "instrumental")
 		return nil, ErrNotFound
@@ -87,7 +99,7 @@ func (f *fetcher) trackResult(_ context.Context, track Track, meta TrackMeta, si
 	if err != nil {
 		return nil, err
 	}
-	if cache {
+	if cache && ctx.Err() == nil {
 		f.storeFound(sig, track, data)
 	}
 	return data, nil
@@ -176,6 +188,7 @@ func lyricsFromData(id int64, synced, title, artist, album string) (*lyrics.Data
 		return nil, fmt.Errorf("parse fetched lyrics: %w", err)
 	}
 	parsed.Format = "lrclib"
+	parsed.Origin = lyrics.Origin{Source: lyrics.Online, Format: "lrc", Provider: "lrclib"}
 	parsed.Path = fmt.Sprintf("lrclib://%d", id)
 	if parsed.Title == "" {
 		parsed.Title = title

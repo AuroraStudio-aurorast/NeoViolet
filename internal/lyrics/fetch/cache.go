@@ -1,6 +1,7 @@
 package fetch
 
 import (
+	"errors"
 	"sync"
 	"time"
 
@@ -23,6 +24,7 @@ const (
 )
 
 type cacheEntry struct {
+	pending          *Pending
 	state            CacheState
 	data             *lyrics.Data
 	at               time.Time
@@ -77,4 +79,51 @@ func (c *Cache) Clear(sig string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.items, sig)
+}
+
+// Pending binds an in-flight lookup to its session and track generation.
+type Pending struct {
+	cache      *Cache
+	sig        string
+	generation int
+}
+
+// Begin reserves a missing entry atomically. A new generation can supersede
+// old pending work on the same track without losing previous successes.
+func (c *Cache) Begin(sig string, generation int, force bool) *Pending {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if e, ok := c.items[sig]; ok && !force && (e.pending == nil || e.pending.generation == generation) {
+		return nil
+	}
+	p := &Pending{cache: c, sig: sig, generation: generation}
+	c.items[sig] = cacheEntry{state: CachePending, pending: p}
+	return p
+}
+
+// CancelPending releases a reservation without dropping completed hits.
+func (c *Cache) CancelPending(sig string, generation int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if p := c.items[sig].pending; p != nil && p.generation == generation {
+		delete(c.items, sig)
+	}
+}
+
+// Finish publishes only if this reservation still owns the cache entry.
+func (p *Pending) Finish(data *lyrics.Data, err error) {
+	c := p.cache
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.items[p.sig].pending != p {
+		return
+	}
+	switch {
+	case err == nil && data != nil:
+		c.items[p.sig] = cacheEntry{state: CacheFound, data: data}
+	case errors.Is(err, ErrNotFound) || errors.Is(err, ErrNoMatch):
+		c.items[p.sig] = cacheEntry{state: CacheNotFound}
+	default:
+		delete(c.items, p.sig)
+	}
 }

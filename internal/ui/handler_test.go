@@ -34,7 +34,7 @@ func boolPtr(b bool) *bool { return &b }
 // result is the same *Model pointer we passed in.
 func dispatcherModel(t *testing.T, m *Model, msg tea.Msg) (*Model, tea.Cmd) {
 	t.Helper()
-	got, cmd := updateDispatcher(m, msg)
+	got, cmd := deliver(m, msg)
 	nm, ok := got.(*Model)
 	if !ok {
 		t.Fatalf("updateDispatcher returned %T, want *Model", got)
@@ -123,7 +123,7 @@ func TestDispatcherSeekMsg_NilPlayer(t *testing.T) {
 	if cmd != nil {
 		t.Errorf("cmd = %v, want nil", cmd)
 	}
-	if nm.Audio.Player != nil {
+	if core(nm).Player != nil {
 		t.Error("Player should remain nil")
 	}
 }
@@ -131,7 +131,7 @@ func TestDispatcherSeekMsg_NilPlayer(t *testing.T) {
 func TestDispatcherSeekMsg_Relative(t *testing.T) {
 	m := setupModel()
 	mp := &mockPlayer{position: 60 * time.Second}
-	m.Audio.Player = mp
+	mountPlayer(m, mp)
 	m.Audio.Duration = 120 * time.Second
 
 	nm, _ := dispatcherModel(t, m, SeekMsg{Position: 30 * time.Second, Relative: true})
@@ -146,7 +146,7 @@ func TestDispatcherSeekMsg_Relative(t *testing.T) {
 func TestDispatcherSeekMsg_AbsoluteClamp(t *testing.T) {
 	m := setupModel()
 	mp := &mockPlayer{}
-	m.Audio.Player = mp
+	mountPlayer(m, mp)
 	m.Audio.Duration = 120 * time.Second
 
 	nm, _ := dispatcherModel(t, m, SeekMsg{Position: 200 * time.Second})
@@ -171,16 +171,22 @@ func TestDispatcherAccentApplyMsg(t *testing.T) {
 	}
 }
 
-func TestDispatcherMediaCtlReadyMsg(t *testing.T) {
+func attachControls(t *testing.T, m *Model, ctrl *mockMediaCtl) {
+	t.Helper()
+	if _, err := m.host.AttachMedia(ctrl); err != nil {
+		t.Fatal(err)
+	}
+}
+func TestMediaControllerOwnership(t *testing.T) {
 	m := setupModel()
 	ctrl := &mockMediaCtl{}
-
-	nm, cmd := dispatcherModel(t, m, MediaCtlReadyMsg{Controller: ctrl})
-	if cmd != nil {
-		t.Errorf("cmd = %v, want nil", cmd)
+	attachControls(t, m, ctrl)
+	if ctrl.closed {
+		t.Fatal("closed on registration")
 	}
-	if nm.MediaCtl != ctrl {
-		t.Errorf("MediaCtl = %v, want %v", nm.MediaCtl, ctrl)
+	m.Close()
+	if !ctrl.closed {
+		t.Fatal("running controller was not closed")
 	}
 }
 
@@ -188,10 +194,10 @@ func TestDispatcherMediaCtlCmd(t *testing.T) {
 	t.Run("playpause", func(t *testing.T) {
 		m := setupModel()
 		mp := &mockPlayer{playing: false}
-		m.Audio.Player = mp
-		m.MediaCtl = &mockMediaCtl{}
+		mountPlayer(m, mp)
+		attachControls(t, m, &mockMediaCtl{})
 
-		nm, cmd := dispatcherModel(t, m, MediaCtlMsg{Command: mediactl.Command{Type: mediactl.CmdPlayPause}})
+		nm, cmd := dispatcherModel(t, m, mediactl.Command{Type: mediactl.CmdPlayPause})
 		if cmd != nil {
 			t.Errorf("cmd = %v, want nil", cmd)
 		}
@@ -203,9 +209,9 @@ func TestDispatcherMediaCtlCmd(t *testing.T) {
 	t.Run("play", func(t *testing.T) {
 		m := setupModel()
 		mp := &mockPlayer{playing: false}
-		m.Audio.Player = mp
+		mountPlayer(m, mp)
 
-		nm, _ := dispatcherModel(t, m, MediaCtlMsg{Command: mediactl.Command{Type: mediactl.CmdPlay}})
+		nm, _ := dispatcherModel(t, m, mediactl.Command{Type: mediactl.CmdPlay})
 		if !nm.Audio.IsPlaying || !mp.playing {
 			t.Error("expected playing after CmdPlay")
 		}
@@ -214,10 +220,10 @@ func TestDispatcherMediaCtlCmd(t *testing.T) {
 	t.Run("pause", func(t *testing.T) {
 		m := setupModel()
 		mp := &mockPlayer{playing: true}
-		m.Audio.Player = mp
+		mountPlayer(m, mp)
 		m.Audio.IsPlaying = true
 
-		nm, _ := dispatcherModel(t, m, MediaCtlMsg{Command: mediactl.Command{Type: mediactl.CmdPause}})
+		nm, _ := dispatcherModel(t, m, mediactl.Command{Type: mediactl.CmdPause})
 		if nm.Audio.IsPlaying || mp.playing {
 			t.Error("expected paused after CmdPause")
 		}
@@ -226,10 +232,10 @@ func TestDispatcherMediaCtlCmd(t *testing.T) {
 	t.Run("stop", func(t *testing.T) {
 		m := setupModel()
 		mp := &mockPlayer{playing: true, position: 40 * time.Second}
-		m.Audio.Player = mp
+		mountPlayer(m, mp)
 		m.Audio.IsPlaying = true
 
-		nm, _ := dispatcherModel(t, m, MediaCtlMsg{Command: mediactl.Command{Type: mediactl.CmdStop}})
+		nm, _ := dispatcherModel(t, m, mediactl.Command{Type: mediactl.CmdStop})
 		if nm.Audio.IsPlaying {
 			t.Error("expected not playing after CmdStop")
 		}
@@ -241,10 +247,10 @@ func TestDispatcherMediaCtlCmd(t *testing.T) {
 	t.Run("next", func(t *testing.T) {
 		m := setupModel()
 		mp := &mockPlayer{position: 60 * time.Second}
-		m.Audio.Player = mp
+		mountPlayer(m, mp)
 		m.Audio.Duration = 200 * time.Second
 
-		dispatcherModel(t, m, MediaCtlMsg{Command: mediactl.Command{Type: mediactl.CmdNext}})
+		dispatcherModel(t, m, mediactl.Command{Type: mediactl.CmdNext})
 		if mp.seekCalled {
 			t.Error("media Next must not seek when queue is empty")
 		}
@@ -253,10 +259,10 @@ func TestDispatcherMediaCtlCmd(t *testing.T) {
 	t.Run("prev", func(t *testing.T) {
 		m := setupModel()
 		mp := &mockPlayer{position: 60 * time.Second}
-		m.Audio.Player = mp
+		mountPlayer(m, mp)
 		m.Audio.Duration = 200 * time.Second
 
-		dispatcherModel(t, m, MediaCtlMsg{Command: mediactl.Command{Type: mediactl.CmdPrev}})
+		dispatcherModel(t, m, mediactl.Command{Type: mediactl.CmdPrev})
 		if mp.seekCalled {
 			t.Error("media Previous must not seek when queue is empty")
 		}
@@ -265,12 +271,12 @@ func TestDispatcherMediaCtlCmd(t *testing.T) {
 	t.Run("seek", func(t *testing.T) {
 		m := setupModel()
 		mp := &mockPlayer{position: 60 * time.Second}
-		m.Audio.Player = mp
+		mountPlayer(m, mp)
 		m.Audio.Duration = 200 * time.Second
 		ctrl := &mockMediaCtl{}
-		m.MediaCtl = ctrl
+		attachControls(t, m, ctrl)
 
-		dispatcherModel(t, m, MediaCtlMsg{Command: mediactl.Command{Type: mediactl.CmdSeek, Value: 5_000_000}})
+		dispatcherModel(t, m, mediactl.Command{Type: mediactl.CmdSeek, Value: 5_000_000})
 		if mp.lastSeekPos != 65*time.Second {
 			t.Errorf("Seek called with %v, want 65s", mp.lastSeekPos)
 		}
@@ -282,11 +288,11 @@ func TestDispatcherMediaCtlCmd(t *testing.T) {
 	t.Run("setposition", func(t *testing.T) {
 		m := setupModel()
 		mp := &mockPlayer{}
-		m.Audio.Player = mp
+		mountPlayer(m, mp)
 		ctrl := &mockMediaCtl{}
-		m.MediaCtl = ctrl
+		attachControls(t, m, ctrl)
 
-		dispatcherModel(t, m, MediaCtlMsg{Command: mediactl.Command{Type: mediactl.CmdSetPosition, Value: 30_000_000}})
+		dispatcherModel(t, m, mediactl.Command{Type: mediactl.CmdSetPosition, Value: 30_000_000})
 		if mp.lastSeekPos != 30*time.Second {
 			t.Errorf("Seek called with %v, want 30s", mp.lastSeekPos)
 		}
@@ -298,9 +304,9 @@ func TestDispatcherMediaCtlCmd(t *testing.T) {
 	t.Run("setvolume", func(t *testing.T) {
 		m := setupModel()
 		mp := &mockPlayer{}
-		m.Audio.Player = mp
+		mountPlayer(m, mp)
 
-		nm, _ := dispatcherModel(t, m, MediaCtlMsg{Command: mediactl.Command{Type: mediactl.CmdSetVolume, Volume: 0.7}})
+		nm, _ := dispatcherModel(t, m, mediactl.Command{Type: mediactl.CmdSetVolume, Volume: 0.7})
 		if nm.Audio.Volume != 0.7 {
 			t.Errorf("Volume = %v, want 0.7", nm.Audio.Volume)
 		}
@@ -326,7 +332,7 @@ func TestDispatcherLoadTrackMsg(t *testing.T) {
 		if nm.preferredLyricFormat != "lrc" {
 			t.Errorf("preferredLyricFormat = %q, want %q", nm.preferredLyricFormat, "lrc")
 		}
-		if nm.Audio.Player != nil {
+		if core(nm).Player != nil {
 			t.Error("Player should be nil after close")
 		}
 		if nm.Audio.Volume != 0.5 {
@@ -405,7 +411,7 @@ func TestDispatcherAudioLoadedMsg(t *testing.T) {
 		if cmd != nil {
 			t.Errorf("cmd = %v, want nil", cmd)
 		}
-		if nm.Audio.Player != nil {
+		if core(nm).Player != nil {
 			t.Error("Player should remain nil for a stale load")
 		}
 		if !nm.Loading {
@@ -423,7 +429,7 @@ func TestDispatcherAudioLoadedMsg(t *testing.T) {
 		if cmd != nil {
 			t.Errorf("cmd = %v, want nil", cmd)
 		}
-		if nm.Audio.Player != mp {
+		if core(nm).Player != mp {
 			t.Error("Player not mounted")
 		}
 		if nm.Audio.Duration != 120*time.Second {
@@ -450,9 +456,10 @@ func TestDispatcherAudioLoadedMsg(t *testing.T) {
 		m := setupModel()
 		m.Config.Accent.AutoAccent = boolPtr(false)
 		m.pendingSeek = 30 * time.Second
+		m.startAudioLoad("b.flac")
 		mp := &mockPlayer{duration: 120 * time.Second}
 
-		nm, _ := dispatcherModel(t, m, AudioLoadedMsg{Player: mp, Path: "/a/b.flac", Generation: 0})
+		nm, _ := dispatcherModel(t, m, AudioLoadedMsg{Player: mp, Path: "/a/b.flac", Generation: m.loadGeneration})
 		if !mp.seekCalled || mp.lastSeekPos != 30*time.Second {
 			t.Errorf("Seek called with %v, want 30s", mp.lastSeekPos)
 		}

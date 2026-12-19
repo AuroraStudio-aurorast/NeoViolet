@@ -33,14 +33,15 @@ func TestGUISettingsNavigationPreservesDraftAndPlayback(t *testing.T) {
 	m.UI.ActiveTab = 0
 	m.UI.Focus = FocusFooter
 	player := &mockPlayer{playing: true}
-	m.Audio.Player, m.Audio.IsPlaying = player, true
+	mountPlayer(m, player)
+	m.Audio.IsPlaying = true
 	if _, err := m.ipcRequest(ipc.Message{Type: "open_settings"}); err != nil {
 		t.Fatal(err)
 	}
 	if m.UI.ActiveTab != 3 || m.UI.Focus != FocusContent || !m.pages.dirty || m.pages.draft.SeekStep != 21 || m.Config.SeekStep != 13 {
 		t.Fatal("settings navigation lost its draft or failed to focus the page")
 	}
-	if m.Audio.Player != player || !m.Audio.IsPlaying || player.pauseCalled || player.closeCalled {
+	if core(m).Player != player || !m.Audio.IsPlaying || player.pauseCalled || player.closeCalled {
 		t.Fatal("opening settings changed playback")
 	}
 }

@@ -68,7 +68,7 @@ func runVolume(m *Model, inv invocation) (tea.Model, tea.Cmd) {
 
 // runSeek implements ":seek <seconds>|<mm:ss>|<hh:mm:ss>|+<offset>|-<offset>".
 func runSeek(m *Model, inv invocation) (tea.Model, tea.Cmd) {
-	if m.Audio.Player == nil {
+	if !m.Audio.HasPlayer() {
 		m.Error.Set("No audio loaded", m.Config.Error.Duration)
 		return m, nil
 	}
@@ -85,7 +85,7 @@ func runSeek(m *Model, inv invocation) (tea.Model, tea.Cmd) {
 			m.Error.Set("Invalid seek offset", m.Config.Error.Duration)
 			return m, nil
 		}
-		m.Audio.SeekRelative(time.Duration(rel * float64(time.Second)))
+		m.seek(time.Duration(rel*float64(time.Second)), true)
 	case strings.Contains(arg, ":"):
 		pos, err := parseClockTime(arg)
 		if err != nil {
@@ -95,7 +95,7 @@ func runSeek(m *Model, inv invocation) (tea.Model, tea.Cmd) {
 		if m.Audio.Duration > 0 && pos > m.Audio.Duration {
 			pos = m.Audio.Duration
 		}
-		_ = m.Audio.SeekPlayer(pos)
+		m.seek(pos, false)
 	default:
 		seconds, err := strconv.ParseFloat(arg, 64)
 		if err != nil {
@@ -109,7 +109,7 @@ func runSeek(m *Model, inv invocation) (tea.Model, tea.Cmd) {
 		if m.Audio.Duration > 0 && newPos > m.Audio.Duration {
 			newPos = m.Audio.Duration
 		}
-		_ = m.Audio.SeekPlayer(newPos)
+		m.seek(newPos, false)
 	}
 	return m, nil
 }

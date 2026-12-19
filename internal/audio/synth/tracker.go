@@ -38,6 +38,7 @@ type TrackerPlayer struct {
 
 	renderSamples [][2]float64
 	renderPos     int
+	renderErr     error
 
 	seekTarget int
 	seeking    bool
@@ -145,6 +146,16 @@ func buildTrackerPlayer(path, ext string, sampleRate beep.SampleRate) (*TrackerP
 
 // Stream implements beep.Streamer by rendering the tracker sequence.
 func (p *TrackerPlayer) Stream(samples [][2]float64) (n int, ok bool) {
+	n, ok = p.StreamPCM(samples)
+	if ok {
+		// The live mixer expects the final block padded to its full size.
+		return len(samples), true
+	}
+	return n, false
+}
+
+// StreamPCM reports only the frames produced by the module.
+func (p *TrackerPlayer) StreamPCM(samples [][2]float64) (int, bool) {
 	p.mu.Lock()
 
 	if p.closed || p.finished {
@@ -170,13 +181,13 @@ func (p *TrackerPlayer) Stream(samples [][2]float64) (n int, ok bool) {
 
 	p.mu.Unlock()
 
-	p.fillSamples(samples, vs, &elapsed, duration)
+	n := p.fillSamples(samples, vs, &elapsed, duration)
 
 	p.mu.Lock()
 	p.elapsed = elapsed
 	p.mu.Unlock()
 
-	return len(samples), true
+	return n, true
 }
 
 func (p *TrackerPlayer) handleSeek(samples [][2]float64, vs float64, elapsed *time.Duration, duration time.Duration) {
@@ -263,26 +274,22 @@ func (p *TrackerPlayer) handleSeek(samples [][2]float64, vs float64, elapsed *ti
 	p.mu.Unlock()
 }
 
-func (p *TrackerPlayer) fillSamples(samples [][2]float64, vs float64, elapsed *time.Duration, duration time.Duration) {
+func (p *TrackerPlayer) fillSamples(samples [][2]float64, vs float64, elapsed *time.Duration, duration time.Duration) int {
 	for i := range samples {
 		if duration > 0 && *elapsed >= duration {
 			p.mu.Lock()
 			p.finished = true
 			p.isPlaying = false
 			p.mu.Unlock()
-			for j := i; j < len(samples); j++ {
-				samples[j] = [2]float64{}
-			}
-			return
+			clear(samples[i:])
+			return i
 		}
 
 		for p.renderPos >= len(p.renderSamples) {
 			p.renderOneTick()
 			if p.finished {
-				for j := i; j < len(samples); j++ {
-					samples[j] = [2]float64{}
-				}
-				return
+				clear(samples[i:])
+				return i
 			}
 		}
 
@@ -293,23 +300,21 @@ func (p *TrackerPlayer) fillSamples(samples [][2]float64, vs float64, elapsed *t
 		samples[i][1] = softClip(s[1] * vs)
 		*elapsed += time.Second / time.Duration(p.sampleRate)
 	}
+	return len(samples)
 }
 
 func (p *TrackerPlayer) renderOneTick() {
 	err := guardTracker("rendering", func() error { return p.machine.Tick(p.sampler) })
-	if errors.Is(err, errTrackerPanic) {
-		// The engine gave up mid-render. Nothing reached receivedPremix, so the
-		// receive below has to be skipped: waiting for it would block the audio
-		// thread for good instead of stopping the player.
+	if err != nil {
+		// A failed tick may not publish a premix. Preserve its cause so a
+		// consumer can distinguish an incomplete render from normal EOF.
 		p.mu.Lock()
+		if !errors.Is(err, song.ErrStopSong) {
+			p.renderErr = err
+		}
 		p.finished = true
 		p.isPlaying = false
 		p.mu.Unlock()
-		return
-	}
-	if errors.Is(err, song.ErrStopSong) {
-		p.finished = true
-		p.isPlaying = false
 		return
 	}
 
@@ -327,8 +332,12 @@ func (p *TrackerPlayer) renderOneTick() {
 	p.renderPos = 0
 }
 
-// Err returns nil.
-func (p *TrackerPlayer) Err() error { return nil }
+// Err returns the tick failure that stopped rendering.
+func (p *TrackerPlayer) Err() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.renderErr
+}
 
 // Stop halts tracker playback.
 func (p *TrackerPlayer) Stop() {
@@ -336,6 +345,7 @@ func (p *TrackerPlayer) Stop() {
 	defer p.mu.Unlock()
 	logger.Debug("Tracker player stop")
 	p.baseStop()
+	p.renderErr = nil
 	p.seeking = false
 	p.renderSamples = nil
 	p.renderPos = 0
@@ -373,6 +383,7 @@ func (p *TrackerPlayer) Seek(pos time.Duration) error {
 
 	logger.Debug("Tracker seek", "position", pos, "targetSample", targetSample)
 
+	p.renderErr = nil
 	p.seekTarget = targetSample
 	p.seeking = true
 	p.elapsed = pos

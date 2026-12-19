@@ -11,14 +11,10 @@ import (
 )
 
 func init() {
-	RegisterParser("ttml", &ttmlParser{})
+	RegisterParser(FormatDescriptor{Name: "ttml", DisplayName: "Timed Text Markup Language (AMLL-flavored)", Source: Sidecar, Extensions: []string{".ttml", ".xml"}, LyricParser: &ttmlParser{}})
 }
 
 type ttmlParser struct{}
-
-func (p *ttmlParser) FindSidecar(audioPath string) string {
-	return findSidecarWithExt(audioPath, ".ttml", ".xml")
-}
 
 // Parse reads TTML through go-amll-ttml-parser and maps it onto Data. The library
 // owns XML parsing, time resolution and text derivation; the size limit and the

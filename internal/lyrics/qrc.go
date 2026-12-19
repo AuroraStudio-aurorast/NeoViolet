@@ -9,14 +9,10 @@ import (
 var qrcWordRe = regexp.MustCompile(`([^(]+)\((\d+),(\d+)\)`)
 
 func init() {
-	RegisterParser("qrc", &qrcParser{})
+	RegisterParser(FormatDescriptor{Name: "qrc", DisplayName: "QQ Music Word-for-Word Lyrics", Source: Sidecar, Extensions: []string{".qrc"}, LyricParser: &qrcParser{}})
 }
 
 type qrcParser struct{}
-
-func (p *qrcParser) FindSidecar(audioPath string) string {
-	return findSidecarWithExt(audioPath, ".qrc")
-}
 
 func (p *qrcParser) Parse(r io.Reader, sourcePath string) (*Data, error) {
 	data, err := readAllWithLimit(r)

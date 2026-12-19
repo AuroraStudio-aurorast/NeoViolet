@@ -32,7 +32,7 @@ func completionWAVPlayer(t *testing.T, frames int) *Player {
 		t.Fatal(err)
 	}
 	p := NewPlayer()
-	p.setupStreamer(stream, format, nopCloser{}, "finite.wav")
+	p.source.SetStream(stream, format, nopCloser{}, "finite.wav")
 	t.Cleanup(func() { _ = p.Close() })
 	return p
 }
@@ -48,12 +48,11 @@ func TestPlayerCompletionFollowsMixerDrain(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mixer := outputMixer(t)
-			previousRate := speakerSampleRate
-			speakerSampleRate = 44100
 			if tc.resampled {
-				speakerSampleRate = 48000
+				if err := localSpeaker.start(48000); err != nil {
+					t.Fatal(err)
+				}
 			}
-			t.Cleanup(func() { speakerSampleRate = previousRate })
 			p := completionWAVPlayer(t, tc.frames)
 			if err := p.Play(); err != nil {
 				t.Fatal(err)
@@ -93,7 +92,7 @@ func TestPlayerSeekAfterCompletionStaysStoppedUntilPlay(t *testing.T) {
 			var backend *outputSynth
 			if synthetic {
 				backend = &outputSynth{paused: true}
-				p.synthCtrl, p.synthActive = backend, true
+				p.source.Synth = backend
 			}
 			if err := p.Play(); err != nil {
 				t.Fatal(err)

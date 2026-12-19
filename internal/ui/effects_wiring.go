@@ -4,20 +4,10 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
-func (m *Model) applyEffectsTo(player audio.AudioPlayer) error {
-	controller, ok := player.(audio.EffectsController)
-	if !ok {
-		if m.pages.effects == (audio.EffectsSettings{}) {
-			return nil
-		}
-		return fmt.Errorf("effects unavailable for this playback backend")
-	}
-	return controller.SetEffects(m.pages.effects)
-}
-func (m *Model) applyEffectEdit(candidate audio.EffectsSettings) {
+func (m *Model) applyEffectEdit(candidate playback.EffectsSettings) {
 	if candidate == m.pages.effects {
 		return
 	}
@@ -25,23 +15,16 @@ func (m *Model) applyEffectEdit(candidate audio.EffectsSettings) {
 		m.Error.Set(err.Error(), 120)
 		return
 	}
-	if player := m.Audio.Player; player != nil {
-		controller, ok := player.(audio.EffectsController)
-		if !ok {
-			m.Error.Set("Effects unavailable for this playback backend", 120)
-			return
-		}
-		if err := controller.SetEffects(candidate); err != nil {
-			m.Error.Set(fmt.Sprintf("Effects rejected: %v", err), 120)
-			return
-		}
+	if err := m.send(playback.Command{Kind: playback.SetEffects, Effects: candidate}).Err; err != nil {
+		m.Error.Set(fmt.Sprintf("Effects rejected: %v", err), 120)
+		return
 	}
 	m.pages.effects = candidate
 }
 func (m *Model) effectsStatus() string {
 	status := "Session · ready for next track"
-	if controller, ok := m.Audio.Player.(audio.EffectsController); ok {
-		rate := controller.EffectsSampleRate()
+	if m.Audio.EffectsAvailable {
+		rate := m.Audio.EffectsRate
 		status = "Session · applied"
 		if m.pages.effects.Bypass {
 			status = "Session · bypassed"
@@ -49,7 +32,7 @@ func (m *Model) effectsStatus() string {
 		if rate > 0 && rate <= 24000 {
 			status += fmt.Sprintf(" · EQ below %.4g kHz", float64(rate)/2000)
 		}
-	} else if m.Audio.Player != nil {
+	} else if m.Audio.HasPlayer() {
 		status = "Session · effects unavailable"
 	}
 	return status

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
 )
@@ -17,8 +18,12 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+func newTestModel(path string, cfg *config.Config) *Model {
+	return newFixture(path, cfg, audio.NewBeepPlayer)
+}
+
 func setupModel() *Model {
-	return NewModel("", &config.Config{
+	return newTestModel("", &config.Config{
 		CommandHistory: config.CommandHistoryConfig{Max: 50},
 		Error:          config.ErrorConfig{Duration: 90},
 		VolumeStep:     0.1,
@@ -126,7 +131,7 @@ func TestExecuteCommand_volNegative(t *testing.T) {
 func TestExecuteCommand_seekAbsolute(t *testing.T) {
 	mp := &mockPlayer{duration: 200 * time.Second}
 	m := setupModel()
-	m.Audio.Player = mp
+	mountPlayer(m, mp)
 
 	setCommand(m, "seek 30")
 	executeCommand(m)
@@ -139,7 +144,7 @@ func TestExecuteCommand_seekAbsolute(t *testing.T) {
 func TestExecuteCommand_seekTimestamp(t *testing.T) {
 	mp := &mockPlayer{duration: 200 * time.Second}
 	m := setupModel()
-	m.Audio.Player = mp
+	mountPlayer(m, mp)
 
 	setCommand(m, "seek 1:30")
 	executeCommand(m)
@@ -152,7 +157,7 @@ func TestExecuteCommand_seekTimestamp(t *testing.T) {
 func TestExecuteCommand_seekRelative(t *testing.T) {
 	mp := &mockPlayer{position: 60 * time.Second, duration: 200 * time.Second}
 	m := setupModel()
-	m.Audio.Player = mp
+	mountPlayer(m, mp)
 
 	setCommand(m, "seek +30")
 	executeCommand(m)
@@ -165,7 +170,7 @@ func TestExecuteCommand_seekRelative(t *testing.T) {
 func TestExecuteCommand_seekInvalid(t *testing.T) {
 	mp := &mockPlayer{duration: 200 * time.Second}
 	m := setupModel()
-	m.Audio.Player = mp
+	mountPlayer(m, mp)
 
 	setCommand(m, "seek abc")
 	executeCommand(m)
@@ -247,9 +252,13 @@ func TestExecuteCommand_lrc_on_no_player(t *testing.T) {
 
 func TestExecuteCommand_lrc_on_no_lyrics(t *testing.T) {
 	m := setupModel()
-	m.Audio.Player = &mockPlayer{path: "/nonexistent/song.mp3"}
+	mountPlayer(m, &mockPlayer{path: "/nonexistent/song.mp3"})
 	setCommand(m, "lrc on")
-	executeCommand(m)
+	_, cmd := executeCommand(m)
+	if cmd == nil {
+		t.Fatal("missing lyric command")
+	}
+	_, _ = m.Update(cmd())
 
 	if !m.Error.Visible {
 		t.Error("expected error when no lyrics file exists")
@@ -303,9 +312,13 @@ func TestExecuteCommand_lrc_switch_no_player(t *testing.T) {
 
 func TestExecuteCommand_lrc_switch_no_file(t *testing.T) {
 	m := setupModel()
-	m.Audio.Player = &mockPlayer{path: "/nonexistent/song.mp3"}
+	mountPlayer(m, &mockPlayer{path: "/nonexistent/song.mp3"})
 	setCommand(m, "lrc switch lrc")
-	executeCommand(m)
+	_, cmd := executeCommand(m)
+	if cmd == nil {
+		t.Fatal("missing lyric command")
+	}
+	_, _ = m.Update(cmd())
 
 	if !m.Error.Visible {
 		t.Error("expected error when no lrc file exists for switch")

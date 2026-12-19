@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/mediactl"
@@ -26,8 +27,8 @@ func TestShufflePendingReplacementDoesNotInventHistory(t *testing.T) {
 
 func TestShufflePendingNextThenPreviousReturnsCurrent(t *testing.T) {
 	m := loadedModeQueue(t, config.PlaybackShuffle)
-	first := m.session.current
-	if m.stepQueue(1) == nil || m.stepQueue(-1) == nil || m.queueIntent.entry != first {
+	first := m.session.Current
+	if m.stepQueue(1) == nil || m.stepQueue(-1) == nil || m.queueIntent.Entry != first {
 		t.Fatal("previous did not return to the currently heard entry while next was loading")
 	}
 	acceptQueueLoad(t, m)
@@ -38,46 +39,46 @@ func TestShufflePendingNextThenPreviousReturnsCurrent(t *testing.T) {
 
 func TestShuffleEnteringWithPendingLoadSeedsHeardHistory(t *testing.T) {
 	m := loadedModeQueue(t, config.PlaybackOrder)
-	first := m.session.current
+	first := m.session.Current
 	m.stepQueue(1)
-	unheard := m.queueIntent.entry
+	unheard := m.queueIntent.Entry
 	modeCommand(t, m, "mode shuffle")
-	if m.stepQueue(1) == nil || m.queueIntent.entry == first || m.queueIntent.entry == unheard {
+	if m.stepQueue(1) == nil || m.queueIntent.Entry == first || m.queueIntent.Entry == unheard {
 		t.Fatal("shuffle did not advance the pending choice")
 	}
 	acceptQueueLoad(t, m)
-	if m.stepQueue(-1) == nil || m.queueIntent.entry != first {
+	if m.stepQueue(-1) == nil || m.queueIntent.Entry != first {
 		t.Fatal("entering shuffle seeded an unheard pending entry as listening history")
 	}
 }
 
 func TestShuffleRepeatedPendingPreviousWalksHistory(t *testing.T) {
 	m := loadedModeQueue(t, config.PlaybackShuffle)
-	first := m.session.current
+	first := m.session.Current
 	second := shuffleNext(t, m)
 	third := shuffleNext(t, m)
 	m.stepQueue(1)
 	for _, want := range []uint64{third, second, first} {
-		if m.stepQueue(-1) == nil || m.queueIntent.entry != want {
+		if m.stepQueue(-1) == nil || m.queueIntent.Entry != want {
 			t.Fatalf("rapid previous did not advance to heard entry %d", want)
 		}
 	}
 	acceptQueueLoad(t, m)
-	if m.session.current != first {
+	if m.session.Current != first {
 		t.Fatal("rapid previous did not commit its final target")
 	}
 }
 
 func TestShuffleRapidNextDoesNotRollOverAnUnheardRound(t *testing.T) {
 	m := loadedModeQueue(t, config.PlaybackShuffle)
-	first := m.session.current
+	first := m.session.Current
 	for range 10 {
-		if m.stepQueue(1) == nil || m.queueIntent.entry == first {
+		if m.stepQueue(1) == nil || m.queueIntent.Entry == first {
 			t.Fatal("rapid next repeated the heard entry before the rest of its round played")
 		}
 	}
 	acceptQueueLoad(t, m)
-	seen := map[uint64]bool{first: true, m.session.current: true}
+	seen := map[uint64]bool{first: true, m.session.Current: true}
 	if seen[shuffleNext(t, m)] {
 		t.Fatal("superseded pending choices were lost from the round")
 	}
@@ -88,7 +89,7 @@ func TestShuffleRapidNextAtRoundBoundaryAvoidsLastHeard(t *testing.T) {
 	shuffleNext(t, m)
 	last := shuffleNext(t, m)
 	for range 10 {
-		if m.stepQueue(1) == nil || m.queueIntent.entry == last {
+		if m.stepQueue(1) == nil || m.queueIntent.Entry == last {
 			t.Fatal("provisional round rollover repeated the last heard entry")
 		}
 	}
@@ -96,7 +97,7 @@ func TestShuffleRapidNextAtRoundBoundaryAvoidsLastHeard(t *testing.T) {
 
 func TestShufflePreviousDoesNotConsumeAnUnplayedRoundEntry(t *testing.T) {
 	m := loadedModeQueue(t, config.PlaybackShuffle)
-	first := m.session.current
+	first := m.session.Current
 	second := shuffleNext(t, m)
 	third := shuffleNext(t, m)
 	next := shuffleNext(t, m)
@@ -107,7 +108,7 @@ func TestShufflePreviousDoesNotConsumeAnUnplayedRoundEntry(t *testing.T) {
 		}
 		acceptQueueLoad(t, m)
 	}
-	if m.session.current != first {
+	if m.session.Current != first {
 		t.Fatal("history did not return to the first entry")
 	}
 	for _, want := range []uint64{second, third, next} {
@@ -127,28 +128,28 @@ func TestShufflePreviousDoesNotConsumeAnUnplayedRoundEntry(t *testing.T) {
 
 func TestShuffleHistoryTargetAlsoReservedRemainsInRound(t *testing.T) {
 	m := loadedModeQueue(t, config.PlaybackShuffle)
-	m.session.shuffle.random = rand.New(rand.NewPCG(56, 78)) // #nosec G404 -- repeatable navigation fixture.
+	m.session.Shuffle.Random = rand.New(rand.NewPCG(56, 78)) // #nosec G404 -- repeatable navigation fixture.
 	shuffleNext(t, m)
 	last := shuffleNext(t, m)
 	m.stepQueue(1)
-	reserved := m.queueIntent.entry
+	reserved := m.queueIntent.Entry
 	// Walk back to whichever preceding-round entry is also reserved.
 	for range 3 {
 		if m.stepQueue(-1) == nil {
 			t.Fatal("missing history entry")
 		}
-		if m.queueIntent.entry == reserved {
+		if m.queueIntent.Entry == reserved {
 			break
 		}
 	}
-	if m.queueIntent.entry != reserved {
+	if m.queueIntent.Entry != reserved {
 		t.Fatal("did not reach overlapping history entry")
 	}
 	acceptQueueLoad(t, m)
-	if !slices.Contains(m.session.shuffle.bag, reserved) {
+	if !slices.Contains(m.session.Shuffle.Bag, reserved) {
 		t.Fatal("accepting a history target consumed its unplayed random reservation")
 	}
-	for m.session.current != last {
+	for m.session.Current != last {
 		shuffleNext(t, m)
 	}
 	seen := map[uint64]bool{}
@@ -163,12 +164,12 @@ func TestShuffleHistoryTargetAlsoReservedRemainsInRound(t *testing.T) {
 
 func TestShufflePendingDirectSelectionDoesNotRecyclePlayedEntry(t *testing.T) {
 	m := loadedModeQueue(t, config.PlaybackShuffle)
-	first := m.session.current
+	first := m.session.Current
 	second := shuffleNext(t, m)
-	index := queueIndex(m.session.entries, first)
-	m.requestQueueLoad(m.session.entries[index], nil, false)
+	index := queueIndex(m.session.Entries, first)
+	m.requestQueueLoad(m.session.Entries[index], nil, false)
 	for range 5 {
-		if m.stepQueue(1) == nil || m.queueIntent.entry == first || m.queueIntent.entry == second {
+		if m.stepQueue(1) == nil || m.queueIntent.Entry == first || m.queueIntent.Entry == second {
 			t.Fatal("pending direct selection recycled a played entry before the round completed")
 		}
 	}
@@ -176,26 +177,26 @@ func TestShufflePendingDirectSelectionDoesNotRecyclePlayedEntry(t *testing.T) {
 
 func TestShuffleContinuesWhenHistoryLeavesOnlyCurrentInBag(t *testing.T) {
 	m := loadedModeQueue(t, config.PlaybackShuffle)
-	current := m.session.current
+	current := m.session.Current
 	// A history visit can make the final unplayed entry the one just heard.
-	m.session.shuffle.bag = []uint64{current}
-	m.session.shuffle.played = []uint64{m.session.entries[1].id, m.session.entries[2].id}
-	if m.stepQueue(1) == nil || m.queueIntent.entry == current {
+	m.session.Shuffle.Bag = []uint64{current}
+	m.session.Shuffle.Played = []uint64{m.session.Entries[1].ID, m.session.Entries[2].ID}
+	if m.stepQueue(1) == nil || m.queueIntent.Entry == current {
 		t.Fatal("shuffle stopped or immediately repeated when only the current entry remained in its bag")
 	}
 }
 
 func TestShuffleDirectSelectionAfterPreviousBranchesHistory(t *testing.T) {
 	m := loadedModeQueue(t, config.PlaybackShuffle)
-	first := m.session.current
+	first := m.session.Current
 	second := shuffleNext(t, m)
 	shuffleNext(t, m)
 	m.stepQueue(-1)
 	acceptQueueLoad(t, m)
-	i := queueIndex(m.session.entries, first)
-	m.requestQueueLoad(m.session.entries[i], nil, false)
+	i := queueIndex(m.session.Entries, first)
+	m.requestQueueLoad(m.session.Entries[i], nil, false)
 	acceptQueueLoad(t, m)
-	if m.stepQueue(-1) == nil || m.queueIntent.entry != second {
+	if m.stepQueue(-1) == nil || m.queueIntent.Entry != second {
 		t.Fatal("direct selection inherited a previous history-navigation flag")
 	}
 }
@@ -203,11 +204,11 @@ func TestShuffleDirectSelectionAfterPreviousBranchesHistory(t *testing.T) {
 func TestShuffleSeededHistoryBoundAndReplacement(t *testing.T) {
 	m := loadedModeQueue(t, config.PlaybackShuffle)
 	// #nosec G404 -- deterministic shuffle fixture, not a security decision.
-	m.session.shuffle.random = rand.New(rand.NewPCG(12, 34))
+	m.session.Shuffle.Random = rand.New(rand.NewPCG(12, 34))
 	for range shuffleHistoryLimit + 10 {
 		shuffleNext(t, m)
 	}
-	if len(m.session.shuffle.history) != shuffleHistoryLimit {
+	if len(m.session.Shuffle.History) != shuffleHistoryLimit {
 		t.Fatal("shuffle retained an unbounded listening history")
 	}
 	pageKey(m, tea.KeyEnter, "")
@@ -222,25 +223,25 @@ func shuffleNext(t *testing.T, m *Model) uint64 {
 	if m.stepQueue(1) == nil || m.queueIntent == nil {
 		t.Fatal("shuffle did not request a next entry")
 	}
-	id := m.queueIntent.entry
+	id := m.queueIntent.Entry
 	acceptQueueLoad(t, m)
 	return id
 }
 
 func TestShuffleRoundsDoNotRepeatOrReorderQueue(t *testing.T) {
 	m := loadedModeQueue(t, config.PlaybackShuffle)
-	original := slices.Clone(m.session.entries)
+	original := slices.Clone(m.session.Entries)
 	previous := uint64(0)
 	for round := range 5 {
 		seen := map[uint64]bool{}
 		for i := range len(original) {
-			id := m.session.current
+			id := m.session.Current
 			if round > 0 || i > 0 {
-				m.Audio.Player = &endedPlayer{ended: true}
+				mountPlayer(m, &endedPlayer{ended: true})
 				if m.advanceQueueAtEnd() == nil {
 					t.Fatal("shuffle EOF stopped before selecting another entry")
 				}
-				id = m.queueIntent.entry
+				id = m.queueIntent.Entry
 				acceptQueueLoad(t, m)
 			}
 			if seen[id] || id == previous {
@@ -251,7 +252,7 @@ func TestShuffleRoundsDoNotRepeatOrReorderQueue(t *testing.T) {
 		}
 	}
 	for i, entry := range original {
-		if m.session.entries[i].id != entry.id {
+		if m.session.Entries[i].ID != entry.ID {
 			t.Fatal("shuffle reordered the visible queue")
 		}
 	}
@@ -259,11 +260,11 @@ func TestShuffleRoundsDoNotRepeatOrReorderQueue(t *testing.T) {
 
 func TestShufflePreviousAndForwardFollowAcceptedHistory(t *testing.T) {
 	m := loadedModeQueue(t, config.PlaybackShuffle)
-	a := m.session.current
+	a := m.session.Current
 	b := shuffleNext(t, m)
 	c := shuffleNext(t, m)
 	for _, want := range []uint64{b, a} {
-		if m.stepQueue(-1) == nil || m.queueIntent.entry != want {
+		if m.stepQueue(-1) == nil || m.queueIntent.Entry != want {
 			t.Fatalf("previous did not return accepted history entry %d", want)
 		}
 		acceptQueueLoad(t, m)
@@ -283,23 +284,23 @@ func TestShuffleRapidNextAndFailureDoNotCommitSkippedHistory(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			m := loadedModeQueue(t, config.PlaybackShuffle)
 			m.Config.TrackSwitchMode = mode
-			first := m.session.current
+			first := m.session.Current
 			if m.stepQueue(1) == nil {
 				t.Fatal("missing first pending selection")
 			}
-			skipped := m.queueIntent.entry
+			skipped := m.queueIntent.Entry
 			oldGeneration := m.loadGeneration
-			if m.stepQueue(1) == nil || m.queueIntent.entry == skipped || m.queueIntent.entry == first {
+			if m.stepQueue(1) == nil || m.queueIntent.Entry == skipped || m.queueIntent.Entry == first {
 				t.Fatal("rapid next did not advance its pending random selection")
 			}
-			target := m.queueIntent.entry
+			target := m.queueIntent.Entry
 			stale := &mockPlayer{}
-			_, _ = m.Update(AudioLoadedMsg{Player: stale, Generation: oldGeneration})
-			if !stale.closeCalled || m.queueIntent.entry != target {
+			_, _ = deliver(m, AudioLoadedMsg{Player: stale, Generation: oldGeneration})
+			if !stale.closeCalled || m.queueIntent.Entry != target {
 				t.Fatal("stale load changed the pending random selection")
 			}
 			acceptQueueLoad(t, m)
-			if m.stepQueue(-1) == nil || m.queueIntent.entry != first {
+			if m.stepQueue(-1) == nil || m.queueIntent.Entry != first {
 				t.Fatal("skipped pending track entered accepted history")
 			}
 			acceptQueueLoad(t, m)
@@ -310,11 +311,11 @@ func TestShuffleRapidNextAndFailureDoNotCommitSkippedHistory(t *testing.T) {
 	}
 	t.Run("failed request", func(t *testing.T) {
 		m := loadedModeQueue(t, config.PlaybackShuffle)
-		first := m.session.current
+		first := m.session.Current
 		m.stepQueue(1)
-		failed := m.queueIntent.entry
-		_, _ = m.Update(AudioLoadFailedMsg{Generation: m.loadGeneration, Message: "failed", Timer: 90})
-		if m.session.current != first || m.stepQueue(-1) != nil {
+		failed := m.queueIntent.Entry
+		_, _ = deliver(m, AudioLoadFailedMsg{Generation: m.loadGeneration, Message: "failed", Timer: 90})
+		if m.session.Current != first || m.stepQueue(-1) != nil {
 			t.Fatal("failed request modified accepted history")
 		}
 		if next := shuffleNext(t, m); next == first || next == failed {
@@ -328,13 +329,13 @@ func TestShuffleRapidNextAndFailureDoNotCommitSkippedHistory(t *testing.T) {
 
 func TestShuffleLiveQueueChanges(t *testing.T) {
 	m := loadedModeQueue(t, config.PlaybackShuffle)
-	first := m.session.current
+	first := m.session.Current
 	m.pages.cursors[1] = 1
-	removed := m.session.entries[1].id
+	removed := m.session.Entries[1].ID
 	m.removeQueueEntry()
 	m.undoQueueRemoval()
 	m.appendQueue(library.Track{Path: "D.wav", Title: "D"})
-	added := m.session.entries[len(m.session.entries)-1].id
+	added := m.session.Entries[len(m.session.Entries)-1].ID
 	m.pages.cursors[1] = 0
 	m.reorderQueue(1)
 	seen := map[uint64]bool{first: true}
@@ -349,9 +350,9 @@ func TestShuffleLiveQueueChanges(t *testing.T) {
 		t.Fatal("undo or append was omitted from the current round")
 	}
 	// Removing the playing item leaves audio detached but must not stop shuffle.
-	m.pages.cursors[1] = queueIndex(m.session.entries, m.session.current)
+	m.pages.cursors[1] = queueIndex(m.session.Entries, m.session.Current)
 	m.removeQueueEntry()
-	if id := shuffleNext(t, m); queueIndex(m.session.entries, id) < 0 {
+	if id := shuffleNext(t, m); queueIndex(m.session.Entries, id) < 0 {
 		t.Fatal("shuffle selected a removed entry")
 	}
 }
@@ -363,8 +364,8 @@ func TestShuffleDuplicatePathsRemainSeparateEntries(t *testing.T) {
 	m.pages.visible = m.pages.visible[:2]
 	pageKey(m, tea.KeyEnter, "")
 	acceptQueueLoad(t, m)
-	first := m.session.current
-	if next := shuffleNext(t, m); next == first || m.Audio.Player.Path() != m.session.entries[0].track.Path {
+	first := m.session.Current
+	if next := shuffleNext(t, m); next == first || core(m).Player.Path() != m.session.Entries[0].Track.Path {
 		t.Fatal("shuffle collapsed distinct queue entries sharing a file path")
 	}
 }
@@ -376,21 +377,21 @@ func TestShuffleSingleEntryAndMediaNavigation(t *testing.T) {
 		m.pages.visible = m.pages.visible[:1]
 		pageKey(m, tea.KeyEnter, "")
 		acceptQueueLoad(t, m)
-		id := m.session.current
-		if shuffleNext(t, m) != id || len(m.session.entries) != 1 {
+		id := m.session.Current
+		if shuffleNext(t, m) != id || len(m.session.Entries) != 1 {
 			t.Fatal("single-entry shuffle did not repeat the same entry")
 		}
 	})
 	t.Run("media keys", func(t *testing.T) {
 		m := loadedModeQueue(t, config.PlaybackShuffle)
-		first := m.session.current
-		_, cmd := handleMediaCtlCmd(m, MediaCtlMsg{Command: mediactl.Command{Type: mediactl.CmdNext}})
-		if cmd == nil || m.queueIntent.entry == first {
+		first := m.session.Current
+		_, cmd := dispatchMedia(m, mediactl.Command{Type: mediactl.CmdNext})
+		if cmd == nil || m.queueIntent.Entry == first {
 			t.Fatal("media next ignored shuffle")
 		}
 		acceptQueueLoad(t, m)
-		_, cmd = handleMediaCtlCmd(m, MediaCtlMsg{Command: mediactl.Command{Type: mediactl.CmdPrev}})
-		if cmd == nil || m.queueIntent.entry != first {
+		_, cmd = dispatchMedia(m, mediactl.Command{Type: mediactl.CmdPrev})
+		if cmd == nil || m.queueIntent.Entry != first {
 			t.Fatal("media previous ignored shuffle history")
 		}
 	})

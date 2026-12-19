@@ -81,7 +81,7 @@ func TestIdleTabPageActionsDoNotStartPlaybackOrPersistConfig(t *testing.T) {
 		pageKey(m, tea.KeyEscape, "")
 	}
 	after, _ := json.Marshal(m.Config)
-	if string(before) != string(after) || m.Audio.Player != nil || m.pendingLoad != nil {
+	if string(before) != string(after) || core(m).Player != nil || core(m).Pending != nil {
 		t.Fatal("sample action touched real configuration or playback")
 	}
 }
@@ -89,7 +89,7 @@ func TestIdleTabPageActionsDoNotStartPlaybackOrPersistConfig(t *testing.T) {
 func TestTabPagesSavedCollectionAndSettingsSubview(t *testing.T) {
 	m := savedFixture(t)
 	list, _ := playlist.New("My collection", m.pages.visible)
-	m.playlists.lists = []playlist.List{list}
+	m.playlists.Lists = []playlist.List{list}
 	m.UI.Focus = FocusContent
 	m.UI.ActiveTab = 1
 	pageKey(m, 'v', "v")

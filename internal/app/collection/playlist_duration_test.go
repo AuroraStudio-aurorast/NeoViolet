@@ -1,4 +1,4 @@
-package ui
+package collection
 
 import (
 	"os"
@@ -32,7 +32,7 @@ func TestFillPlaylistDurationsForLegacyTrackerEntry(t *testing.T) {
 	if !synth.OpenmptAvailable() {
 		t.Skip("libopenmpt not installed")
 	}
-	data, err := os.ReadFile(filepath.Join("..", "audio", "synth", "testdata", "minimal.mod"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "audio", "synth", "testdata", "minimal.mod"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestFillPlaylistDurationsForLegacyTrackerEntry(t *testing.T) {
 }
 
 func TestFillPlaylistDurationsForLegacyAPEEntry(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "testdata", "test_ape.ape"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata", "test_ape.ape"))
 	if err != nil {
 		t.Fatal(err)
 	}

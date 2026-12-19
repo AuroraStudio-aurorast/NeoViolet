@@ -1,8 +1,9 @@
 package ui
 
 import (
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"testing"
+
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 )
 
 func TestGUIQuitPolicyUsesTheLiveGoState(t *testing.T) {
@@ -18,7 +19,7 @@ func TestGUIQuitPolicyUsesTheLiveGoState(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m, conn, decoder := ipcModel(t)
 			if tc.loaded {
-				m.Audio.Player = &mockPlayer{playing: tc.playing}
+				mountPlayer(m, &mockPlayer{playing: tc.playing})
 			}
 			m.Loading = tc.loading
 			requestIPC(t, m, conn, `{"type":"request_quit","request_id":"close"}`)
@@ -44,7 +45,7 @@ func TestTUIQuitUsesTheSameConfirmationPolicy(t *testing.T) {
 		t.Fatalf("idle TUI quit still confirms: %v", decision)
 	}
 	// A paused track remains a loaded track.
-	m.Audio.Player = &mockPlayer{}
+	mountPlayer(m, &mockPlayer{})
 	_, cmd = runQuit(m, invocation{})
 	if cmd != nil {
 		t.Fatal("loaded track should wait for GUI confirmation")

@@ -103,11 +103,11 @@ func handleNormalModeKeyPress(m *Model, msg tea.KeyPressMsg) (tea.Model, tea.Cmd
 		return m, m.stepQueue(-1)
 
 	case normMatch(msg, seekFwdChordKey):
-		m.Audio.SeekRelative(time.Duration(m.Config.SeekStep) * time.Second)
+		m.seek(time.Duration(m.Config.SeekStep)*time.Second, true)
 		return m, nil
 
 	case normMatch(msg, seekBwdChordKey):
-		m.Audio.SeekRelative(-time.Duration(m.Config.SeekStep) * time.Second)
+		m.seek(-time.Duration(m.Config.SeekStep)*time.Second, true)
 		return m, nil
 	}
 
@@ -131,10 +131,10 @@ func handleNormalModeKeyPress(m *Model, msg tea.KeyPressMsg) (tea.Model, tea.Cmd
 	case FocusFooter:
 		switch {
 		case normMatch(msg, arrowLeftKey):
-			m.Audio.SeekRelative(-time.Duration(m.Config.SeekStep) * time.Second)
+			m.seek(-time.Duration(m.Config.SeekStep)*time.Second, true)
 			return m, nil
 		case normMatch(msg, arrowRightKey):
-			m.Audio.SeekRelative(time.Duration(m.Config.SeekStep) * time.Second)
+			m.seek(time.Duration(m.Config.SeekStep)*time.Second, true)
 			return m, nil
 		case normMatch(msg, keys.VolumeUp):
 			m.adjustVolume(m.Config.VolumeStep)

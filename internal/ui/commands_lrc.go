@@ -9,7 +9,7 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/fetch"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/engine"
 )
 
 // lrcSubcommandSpec is one ":lrc <sub>" entry. The second segment of the
@@ -69,23 +69,11 @@ func runLrcOn(m *Model, _ invocation) (tea.Model, tea.Cmd) {
 		m.Audio.ShowLyrics = true
 		return m, nil
 	}
-	if m.Audio.Player == nil {
+	if !m.Audio.HasPlayer() {
 		m.Error.Set("No audio loaded", m.Config.Error.Duration)
 		return m, nil
 	}
-	data, err := lyrics.FindAndParse(m.Audio.Player.Path(), m.Config.Lyrics.FormatPriority)
-	if err != nil {
-		m.Error.Set(fmt.Sprintf("Failed to load lyrics: %v", err), m.Config.Error.Duration)
-		return m, nil
-	}
-	if data == nil {
-		m.Error.Set("No lyrics found for current track", m.Config.Error.Duration)
-		return m, nil
-	}
-	m.Audio.Lyrics = data
-	m.Audio.LyricIndex = -1
-	m.Audio.ShowLyrics = true
-	return m, nil
+	return m, m.startLyrics(m.Audio.CurrentPath(), engine.LocalOnly, "")
 }
 
 // runLrcOff implements ":lrc off".
@@ -98,12 +86,11 @@ func runLrcOff(m *Model, _ invocation) (tea.Model, tea.Cmd) {
 // runLrcSwitch implements ":lrc switch <format>"; "online" fetches instead of
 // reading a sidecar.
 func runLrcSwitch(m *Model, inv invocation) (tea.Model, tea.Cmd) {
-	m.invalidateLyricRequests()
 	if len(inv.Parts) < 3 {
 		m.Error.Set(fmt.Sprintf("Usage: lrc switch <format> (available: %s)", strings.Join(lyrics.AvailableParsers(), ", ")), m.Config.Error.Duration)
 		return m, nil
 	}
-	if m.Audio.Player == nil {
+	if !m.Audio.HasPlayer() {
 		m.Error.Set("No audio loaded", m.Config.Error.Duration)
 		return m, nil
 	}
@@ -111,44 +98,27 @@ func runLrcSwitch(m *Model, inv invocation) (tea.Model, tea.Cmd) {
 	if format == "online" {
 		return m, m.fetchLyricsManual()
 	}
-	data, err := lyrics.FindAndParse(m.Audio.Player.Path(), []string{format})
-	if err != nil {
-		m.Error.Set(fmt.Sprintf("Failed to parse %s lyrics: %v", format, err), m.Config.Error.Duration)
-		return m, nil
-	}
-	if data == nil {
-		m.Error.Set(fmt.Sprintf("No lyrics found for format: %s (available: %s)", format, strings.Join(lyrics.AvailableParsers(), ", ")), m.Config.Error.Duration)
-		return m, nil
-	}
-	m.Audio.Lyrics = data
-	m.Audio.LyricIndex = -1
-	m.Audio.ShowLyrics = true
-	return m, nil
+	m.invalidateLyricRequests()
+	return m, m.startLyrics(m.Audio.CurrentPath(), engine.LocalOnly, format)
 }
 
 // runLrcRefresh implements ":lrc refresh": bypass the disk cache (including
-// negative "no lyrics" records) and refetch. The session cache is cleared
-// inside fetchLyricsManual.
+// negative "no lyrics" records) and refetch.
 func runLrcRefresh(m *Model, _ invocation) (tea.Model, tea.Cmd) {
 	m.invalidateLyricRequests()
-	if m.Audio.Player == nil {
+	if !m.Audio.HasPlayer() {
 		m.Error.Set("No audio loaded", m.Config.Error.Duration)
 		return m, nil
 	}
-	if err := fetch.RemoveCache(m.currentSig()); err != nil {
-		m.Error.Set(fmt.Sprintf("Failed to clear lyrics cache: %v", err), m.Config.Error.Duration)
-		return m, nil
-	}
-	m.Info.Set("Lyrics cache cleared, refetching", m.Config.Error.Duration)
-	return m, m.fetchLyricsManual()
+	return m, m.startLyrics("", engine.Refresh, "")
 }
 
 // runLrcAgent implements ":lrc agent [name|all]": with no argument it reports
 // the current filter, with one it sets or clears it.
 func runLrcAgent(m *Model, inv invocation) (tea.Model, tea.Cmd) {
 	if len(inv.Parts) < 3 {
-		if m.Audio.Lyrics != nil && m.Audio.Lyrics.AgentFilter != "" {
-			m.Info.Set(fmt.Sprintf("Lyrics agent filter: %s", m.Audio.Lyrics.AgentFilter), m.Config.Error.Duration)
+		if m.Audio.Lyrics != nil && m.Audio.AgentFilter != "" {
+			m.Info.Set(fmt.Sprintf("Lyrics agent filter: %s", m.Audio.AgentFilter), m.Config.Error.Duration)
 		} else {
 			m.Info.Set("Lyrics agent filter: all", m.Config.Error.Duration)
 		}
@@ -161,15 +131,15 @@ func runLrcAgent(m *Model, inv invocation) (tea.Model, tea.Cmd) {
 	filter := inv.Parts[2]
 	switch filter {
 	case "all", "":
-		m.Audio.Lyrics.AgentFilter = ""
+		m.Audio.AgentFilter = ""
 		m.Info.Set("Lyrics: showing all agents", m.Config.Error.Duration)
 	default:
-		m.Audio.Lyrics.AgentFilter = filter
+		m.Audio.AgentFilter = filter
 		m.Info.Set(fmt.Sprintf("Lyrics: filtering agent %s", filter), m.Config.Error.Duration)
 	}
 	m.Audio.LyricScrollOffset = 0
 	m.Audio.LyricIndex = -1
-	m.Audio.ActiveLyricLines = nil
+	m.Audio.UpdateLyricIndex()
 	return m, nil
 }
 

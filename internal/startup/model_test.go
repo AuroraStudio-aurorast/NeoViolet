@@ -3,6 +3,7 @@ package startup
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -12,7 +13,9 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ui"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ui/wizard"
 )
@@ -107,7 +110,9 @@ func TestInitialLoadingAndRuntimeTrackReplacementAreDifferentPhases(t *testing.T
 	if read(t, decoder, "result")["status"] != "failed" {
 		t.Fatal("initial-load controls not rejected")
 	}
-	m.Update(ui.AudioLoadFailedMsg{Generation: 0, Message: "missing file", Timer: 30})
+	snapshot := m.Player().Audio.Snapshot
+	snapshot.Loading = false
+	m.Update(playback.Result{Snapshot: snapshot, Event: playback.Failed, Err: errors.New("decode failed")})
 	if read(t, decoder, "phase")["phase"] != "ready" {
 		t.Fatal("failed initial load did not recover ready controls")
 	}

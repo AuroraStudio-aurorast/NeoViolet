@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 )
 
@@ -28,9 +29,9 @@ func TestPlaybackModeFooterUsesCurrentModeAndTheme(t *testing.T) {
 				m.pages.draft.PlaybackMode = config.PlaybackShuffle
 				m.Icons = theme.icons
 				handleResize(m, tea.WindowSizeMsg{Width: 80, Height: 24})
-				m.Audio.Player = &mockPlayer{}
-				m.session.entries = []queueEntry{{id: 8}, {id: 9}, {id: 7}}
-				m.session.current = 9
+				mountPlayer(m, &mockPlayer{})
+				m.session.Entries = []queueEntry{{ID: 8}, {ID: 9}, {ID: 7}}
+				m.session.Current = 9
 				for _, focus := range []Focus{FocusContent, FocusFooter} {
 					m.UI.Focus = focus
 					rows := strings.Split(stripANSI(renderFooter(m, m.layoutPlan())), "\n")
@@ -85,7 +86,7 @@ func TestPlaybackModeFooterKeepsNoTrackAndLyricsGeometry(t *testing.T) {
 		for _, lyrics := range []bool{false, true} {
 			m := lyricFooterModel()
 			if !loaded {
-				m.Audio.Player = nil
+				mountPlayer(m, nil)
 			}
 			m.Audio.ShowLyrics = lyrics
 			m.Config.PlaybackMode = config.PlaybackShuffle

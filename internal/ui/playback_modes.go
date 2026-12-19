@@ -1,11 +1,12 @@
 package ui
 
 import (
-	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 )
 
@@ -30,15 +31,8 @@ func (m *Model) playbackMode() string {
 }
 
 func (m *Model) setPlaybackMode(mode string) {
-	changed := m.playbackMode() != mode
-	pendingConflict := m.configSave != nil && m.configSave.snapshot.PlaybackMode != mode
-	if changed || pendingConflict {
-		m.Config.PlaybackMode = mode
-		m.modeRevision++
-		if changed {
-			m.resetShuffle()
-		}
-		m.schedulePlaybackSave()
+	if m.preferences.RememberMode(m.Config, mode, time.Now()) {
+		m.configurePlayback()
 	}
 	if p := m.pages; p != nil {
 		p.baseline.PlaybackMode = mode
@@ -59,19 +53,6 @@ func (m *Model) setPlaybackMode(mode string) {
 	m.Info.Set("Playback mode: "+playbackModeLabel(mode), 90)
 }
 
-func (m *Model) resetShuffle() {
-	m.session.shuffle = shuffleState{}
-	m.session.shuffleFailed = nil
-	current := m.session.current
-	if current == 0 {
-		current = m.session.detached
-	}
-	m.session.shuffle.init(current)
-	if m.queueIntent != nil {
-		m.queueIntent.shuffle = nil
-	}
-}
-
 func (m *Model) cyclePlaybackMode() {
 	modes := config.PlaybackModes()
 	current := slices.Index(modes, m.playbackMode())
@@ -89,22 +70,4 @@ func runMode(m *Model, inv invocation) (tea.Model, tea.Cmd) {
 	}
 	m.Error.Set("Usage: mode "+playbackModeArgs, m.Config.Error.Duration)
 	return m, nil
-}
-
-func (m *Model) repeatQueueEntry() tea.Cmd {
-	index := queueIndex(m.session.entries, m.session.current)
-	if index < 0 {
-		return m.stepQueue(1)
-	}
-	if player, ok := m.Audio.Player.(interface{ RewindMayBlock() bool }); ok && player.RewindMayBlock() {
-		return m.rewindInBackground()
-	}
-	m.Audio.Player.Pause()
-	if err := m.Audio.SeekPlayer(0); err != nil {
-		return m.requestQueueLoad(m.session.entries[index], nil, false)
-	}
-	if err := m.Audio.SetPlaying(true); err != nil {
-		m.Error.Set(fmt.Sprintf("Repeat failed: %v", err), 120)
-	}
-	return nil
 }

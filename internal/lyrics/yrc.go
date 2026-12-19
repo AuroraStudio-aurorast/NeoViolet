@@ -9,14 +9,10 @@ import (
 var yrcWordRe = regexp.MustCompile(`\((\d+),(\d+),(\d+)\)([^(]*)`)
 
 func init() {
-	RegisterParser("yrc", &yrcParser{})
+	RegisterParser(FormatDescriptor{Name: "yrc", DisplayName: "NetEase Cloud Music Word-for-Word Lyrics", Source: Sidecar, Extensions: []string{".yrc"}, LyricParser: &yrcParser{}})
 }
 
 type yrcParser struct{}
-
-func (p *yrcParser) FindSidecar(audioPath string) string {
-	return findSidecarWithExt(audioPath, ".yrc")
-}
 
 func (p *yrcParser) Parse(r io.Reader, sourcePath string) (*Data, error) {
 	data, err := readAllWithLimit(r)

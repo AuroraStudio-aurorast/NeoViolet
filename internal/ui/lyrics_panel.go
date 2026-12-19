@@ -52,13 +52,13 @@ func renderLyricsPanel(m *Model, plan layoutPlan) string {
 // to draw, or ok=false to render real lines instead.
 func panelPlaceholderText(m *Model) (string, bool) {
 	switch {
-	case m.Audio.Player == nil:
+	case !m.Audio.HasPlayer():
 		return "No track loaded", true
 	case m.Audio.Lyrics == nil && m.LyricsFetching:
 		return "Fetching lyrics", true
 	case m.Audio.Lyrics == nil:
 		return "No lyrics for this track", true
-	case len(m.Audio.Lyrics.VisibleLines()) == 0:
+	case len(m.Audio.lyricTimeline().VisibleLines()) == 0:
 		return "No lyrics for this track", true
 	default:
 		return "", false
@@ -71,7 +71,7 @@ func panelEmptyStateRows(m *Model, title string, height, width int) []string {
 		return rows
 	}
 	action := "Try :lrc switch online"
-	if m.Audio.Player == nil {
+	if !m.Audio.HasPlayer() {
 		action = "Use :open <path> to load audio"
 	}
 	titleRows := strings.Split(lipgloss.Wrap(title, width, ""), "\n")

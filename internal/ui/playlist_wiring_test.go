@@ -44,13 +44,13 @@ func TestSavedQueueCapturePublishesOnlyAfterDiskSuccess(t *testing.T) {
 	m.appendQueue(track)
 	m.appendQueue(track)
 	pageKey(m, 's', "s")
-	m.session.entries[0].track.Title = "Changed later"
+	m.session.Entries[0].Track.Title = "Changed later"
 	cmd := namePlaylist(t, m, "Evening, 雨")
-	if len(m.playlists.lists) != 0 || m.playlists.save == nil {
+	if len(m.playlists.Lists) != 0 || m.playlists.save == nil {
 		t.Fatal("published before save")
 	}
 	playlistResult(t, m, cmd)
-	got, err := playlist.Load(m.playlists.path)
+	got, err := playlist.Load(m.playlists.Path)
 	if err != nil || len(got) != 1 || len(got[0].Tracks) != 2 || got[0].Tracks[0].Title != "A.wav" {
 		t.Fatalf("did not save independent capture: %#v %v", got, err)
 	}
@@ -58,9 +58,9 @@ func TestSavedQueueCapturePublishesOnlyAfterDiskSuccess(t *testing.T) {
 		t.Fatal("editor remained after success")
 	}
 	// A fresh model reads persisted lists even with an empty library.
-	other := NewModel("", m.Config)
+	other := newTestModel("", m.Config)
 	playlistResult(t, other, other.loadPlaylists())
-	if len(other.playlists.lists) != 1 || other.playlists.lists[0].Name != "Evening, 雨" {
+	if len(other.playlists.Lists) != 1 || other.playlists.Lists[0].Name != "Evening, 雨" {
 		t.Fatal("restart lost list")
 	}
 }
@@ -69,10 +69,10 @@ func TestSavedCreateRenameReorderRemoveAndConfirmDelete(t *testing.T) {
 	pageKey(m, 'v', "v")
 	pageKey(m, 'c', "c")
 	playlistResult(t, m, namePlaylist(t, m, "Empty"))
-	id := m.playlists.lists[0].ID
+	id := m.playlists.Lists[0].ID
 	pageKey(m, 'e', "e")
 	playlistResult(t, m, namePlaylist(t, m, "Renamed"))
-	if m.playlists.lists[0].ID != id {
+	if m.playlists.Lists[0].ID != id {
 		t.Fatal("rename changed identity")
 	}
 	pageKey(m, tea.KeyEnter, "")
@@ -83,22 +83,22 @@ func TestSavedCreateRenameReorderRemoveAndConfirmDelete(t *testing.T) {
 	m.appendQueue(m.pages.visible[1])
 	playlistResult(t, m, pageKey(m, 'A', "A"))
 	playlistResult(t, m, pageKey(m, 'J', "J"))
-	if m.playlists.lists[0].Tracks[0].Title != "B.wav" {
+	if m.playlists.Lists[0].Tracks[0].Title != "B.wav" {
 		t.Fatal("saved order unchanged")
 	}
 	playlistResult(t, m, pageKey(m, 'd', "d"))
-	if len(m.playlists.lists[0].Tracks) != 1 {
+	if len(m.playlists.Lists[0].Tracks) != 1 {
 		t.Fatal("entry not removed")
 	}
 	pageKey(m, tea.KeyEscape, "")
 	pageKey(m, 'd', "d")
 	pageKey(m, tea.KeyEscape, "")
-	if len(m.playlists.lists) != 1 {
+	if len(m.playlists.Lists) != 1 {
 		t.Fatal("cancel deleted list")
 	}
 	pageKey(m, 'd', "d")
 	playlistResult(t, m, pageKey(m, 'y', "y"))
-	disk, err := playlist.Load(m.playlists.path)
+	disk, err := playlist.Load(m.playlists.Path)
 	if err != nil || len(disk) != 0 {
 		t.Fatal("deletion not persisted")
 	}
@@ -106,66 +106,66 @@ func TestSavedCreateRenameReorderRemoveAndConfirmDelete(t *testing.T) {
 func TestSavedPlaybackAndAppendUseIndependentQueueIdentities(t *testing.T) {
 	m := savedFixture(t)
 	list, _ := playlist.New("A", m.pages.visible)
-	m.playlists.lists = []playlist.List{list}
+	m.playlists.Lists = []playlist.List{list}
 	m.appendQueue(m.pages.visible[0])
-	previous := m.session.entries[0].id
-	m.session.current = previous
+	previous := m.session.Entries[0].ID
+	m.session.Current = previous
 	pageKey(m, 'v', "v")
 	pageKey(m, 'a', "a")
-	if len(m.session.entries) != 4 || m.session.current != previous || m.session.entries[1].id == previous {
+	if len(m.session.Entries) != 4 || m.session.Current != previous || m.session.Entries[1].ID == previous {
 		t.Fatal("append replaced audio or reused identities")
 	}
 	pageKey(m, tea.KeyEnter, "")
 	pageKey(m, tea.KeyDown, "")
 	cmd := pageKey(m, tea.KeyEnter, "")
-	if cmd == nil || m.queueIntent.track.Title != "B.wav" || len(m.session.entries) != 4 {
+	if cmd == nil || m.queueIntent.Track.Title != "B.wav" || len(m.session.Entries) != 4 {
 		t.Fatal("detail selection did not request transactional queue load")
 	}
 	acceptQueueLoad(t, m)
-	if len(m.session.entries) != 3 || m.session.current != m.session.entries[1].id {
+	if len(m.session.Entries) != 3 || m.session.Current != m.session.Entries[1].ID {
 		t.Fatal("saved sequence not accepted")
 	}
 }
 func TestSavedWriteFailureRetainsOldStateAndNameForRetry(t *testing.T) {
 	m := savedFixture(t)
-	m.playlists.path = t.TempDir()
+	m.playlists.Path = t.TempDir()
 	pageKey(m, 'v', "v")
 	pageKey(m, 'c', "c")
 	playlistResult(t, m, namePlaylist(t, m, "Retry me"))
-	if len(m.playlists.lists) != 0 || m.pages.editor == nil || m.pages.editor.input.Value() != "Retry me" || !m.Error.Visible {
+	if len(m.playlists.Lists) != 0 || m.pages.editor == nil || m.pages.editor.input.Value() != "Retry me" || !m.Error.Visible {
 		t.Fatal("failed save discarded name or published changes")
 	}
-	m.playlists.path = filepath.Join(t.TempDir(), "playlists.json")
+	m.playlists.Path = filepath.Join(t.TempDir(), "playlists.json")
 	playlistResult(t, m, pageKey(m, tea.KeyEnter, ""))
-	if len(m.playlists.lists) != 1 {
+	if len(m.playlists.Lists) != 1 {
 		t.Fatal("retry failed")
 	}
 }
 func TestSavedCorruptStoreBlocksMutationAndRefreshRecovers(t *testing.T) {
 	m := savedFixture(t)
-	if err := os.MkdirAll(filepath.Dir(m.playlists.path), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(m.playlists.Path), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(m.playlists.path, []byte("{"), 0600); err != nil {
+	if err := os.WriteFile(m.playlists.Path, []byte("{"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	playlistResult(t, m, m.loadPlaylists())
 	pageKey(m, 'v', "v")
 	pageKey(m, 'c', "c")
-	if m.pages.editor != nil || m.playlists.err == "" {
+	if m.pages.editor != nil || m.playlists.LoadErr == nil {
 		t.Fatal("unreadable store editable")
 	}
-	data, _ := os.ReadFile(m.playlists.path)
+	data, _ := os.ReadFile(m.playlists.Path)
 	if string(data) != "{" {
 		t.Fatal("corrupt file overwritten")
 	}
-	if err := os.Remove(m.playlists.path); err != nil {
+	if err := os.Remove(m.playlists.Path); err != nil {
 		t.Fatal(err)
 	}
 	playlistResult(t, m, pageKey(m, 'r', "r"))
 	pageKey(m, 'c', "c")
 	playlistResult(t, m, namePlaylist(t, m, "Recovered"))
-	if len(m.playlists.lists) != 1 {
+	if len(m.playlists.Lists) != 1 {
 		t.Fatal("refresh failed to recover")
 	}
 }
@@ -175,9 +175,9 @@ func TestSavedStaleLoadsAndWritesCannotOverwriteNewerState(t *testing.T) {
 	current := m.loadPlaylists()
 	oldMsg := old()
 	playlistResult(t, m, current)
-	m.playlists.lists = []playlist.List{{ID: "current", Name: "Current"}}
+	m.playlists.Lists = []playlist.List{{ID: "current", Name: "Current"}}
 	_, _ = m.Update(oldMsg)
-	if len(m.playlists.lists) != 1 {
+	if len(m.playlists.Lists) != 1 {
 		t.Fatal("stale read replaced current data")
 	}
 	pageKey(m, 'v', "v")
@@ -185,16 +185,16 @@ func TestSavedStaleLoadsAndWritesCannotOverwriteNewerState(t *testing.T) {
 	cmd := namePlaylist(t, m, "New")
 	msg := cmd()
 	_, _ = m.Update(msg)
-	m.playlists.lists[0].Name = "Later"
+	m.playlists.Lists[0].Name = "Later"
 	_, _ = m.Update(msg)
-	if m.playlists.lists[0].Name != "Later" {
+	if m.playlists.Lists[0].Name != "Later" {
 		t.Fatal("duplicate write completion reapplied")
 	}
 }
 func TestSavedMissingReferenceSurvivesRefreshAndFailedPlayback(t *testing.T) {
 	m := savedFixture(t)
 	list, _ := playlist.New("Missing", []library.Track{{Path: filepath.Join(t.TempDir(), "gone.wav"), Title: "Gone"}})
-	if err := playlist.Save(m.playlists.path, []playlist.List{list}); err != nil {
+	if err := playlist.Save(m.playlists.Path, []playlist.List{list}); err != nil {
 		t.Fatal(err)
 	}
 	playlistResult(t, m, m.loadPlaylists())
@@ -205,11 +205,11 @@ func TestSavedMissingReferenceSurvivesRefreshAndFailedPlayback(t *testing.T) {
 		t.Fatal("missing reference not marked")
 	}
 	m.appendQueue(m.pages.visible[0])
-	previous := m.session.entries[0].id
-	m.session.current = previous
+	previous := m.session.Entries[0].ID
+	m.session.Current = previous
 	cmd := pageKey(m, tea.KeyEnter, "")
 	playlistResult(t, m, cmd)
-	if len(m.playlists.lists[0].Tracks) != 1 || m.session.current != previous || len(m.session.entries) != 1 {
+	if len(m.playlists.Lists[0].Tracks) != 1 || m.session.Current != previous || len(m.session.Entries) != 1 {
 		t.Fatal("missing playback destroyed store or queue")
 	}
 }
@@ -226,7 +226,7 @@ func TestSavedQuitWaitsForWriterAndFailedSaveCancelsQuit(t *testing.T) {
 		t.Fatal("successful save did not complete deferred quit")
 	}
 	m = savedFixture(t)
-	m.playlists.path = t.TempDir()
+	m.playlists.Path = t.TempDir()
 	pageKey(m, 'v', "v")
 	pageKey(m, 'c', "c")
 	cmd = namePlaylist(t, m, "Failed")
@@ -243,7 +243,7 @@ func TestSavedScrollingAndMinimumLayouts(t *testing.T) {
 	m.pages.saved = true
 	for range 25 {
 		list, _ := playlist.New("Collection 雨", []library.Track{{Path: "/missing.wav", Title: "Track 雨"}})
-		m.playlists.lists = append(m.playlists.lists, list)
+		m.playlists.Lists = append(m.playlists.Lists, list)
 	}
 	pageKey(m, 'G', "G")
 	if m.pages.collection != 24 {
@@ -273,7 +273,7 @@ func TestSavedScrollingAndMinimumLayouts(t *testing.T) {
 func TestSavedReorderFollowsMovedTrackAfterSuccessfulSave(t *testing.T) {
 	m := savedFixture(t)
 	list, _ := playlist.New("Order", m.pages.visible)
-	m.playlists.lists = []playlist.List{list}
+	m.playlists.Lists = []playlist.List{list}
 	m.pages.saved = true
 	m.pages.detail = true
 	cmd := pageKey(m, 'J', "J")
@@ -285,7 +285,7 @@ func TestSavedReorderFollowsMovedTrackAfterSuccessfulSave(t *testing.T) {
 		t.Fatal("cursor did not follow reordered track")
 	}
 	playlistResult(t, m, pageKey(m, 'd', "d"))
-	if m.playlists.lists[0].Tracks[0].Title != "B.wav" || len(m.playlists.lists[0].Tracks) != 2 {
+	if m.playlists.Lists[0].Tracks[0].Title != "B.wav" || len(m.playlists.Lists[0].Tracks) != 2 {
 		t.Fatal("remove targeted wrong track after reorder")
 	}
 }
@@ -296,7 +296,7 @@ func TestSavedTransientQueueCannotBePersisted(t *testing.T) {
 	if cmd := namePlaylist(t, m, "Pipe"); cmd != nil || m.playlists.save != nil || !m.Error.Visible {
 		t.Fatal("stdin saved as durable track")
 	}
-	if _, err := os.Stat(m.playlists.path); !os.IsNotExist(err) {
+	if _, err := os.Stat(m.playlists.Path); !os.IsNotExist(err) {
 		t.Fatal("invalid reference created store")
 	}
 }
@@ -306,7 +306,7 @@ func TestSavedCleanupFinishesWriterEvenBeforeCommandStarts(t *testing.T) {
 	pageKey(m, 'v', "v")
 	pageKey(m, 'c', "c")
 	cmd := namePlaylist(t, m, "Shutdown")
-	path := m.playlists.path
+	path := m.playlists.Path
 	m.Close()
 	disk, err := playlist.Load(path)
 	if err != nil || len(disk) != 1 || disk[0].Name != "Shutdown" {
@@ -321,17 +321,17 @@ func TestSavedCleanupFinishesWriterEvenBeforeCommandStarts(t *testing.T) {
 func TestSavedAppendDoesNotReportSuccessThenDisappearDuringQueueReplacement(t *testing.T) {
 	m := savedFixture(t)
 	list, _ := playlist.New("A", m.pages.visible)
-	m.playlists.lists = []playlist.List{list}
+	m.playlists.Lists = []playlist.List{list}
 	m.pages.saved = true
 	m.appendQueue(m.pages.visible[0])
 	pageKey(m, 'P', "P")
 	pageKey(m, 'a', "a")
-	if len(m.session.entries) != 1 || !strings.Contains(m.Info.Message, "Wait") {
+	if len(m.session.Entries) != 1 || !strings.Contains(m.Info.Message, "Wait") {
 		t.Fatal("append reported success against queue that will be replaced")
 	}
 	acceptQueueLoad(t, m)
 	pageKey(m, 'a', "a")
-	if len(m.session.entries) != 6 {
+	if len(m.session.Entries) != 6 {
 		t.Fatal("append did not resume after accepted load")
 	}
 }
@@ -340,7 +340,7 @@ func TestSavedWriteCompletionPreservesNewerNavigation(t *testing.T) {
 	m := savedFixture(t)
 	first, _ := playlist.New("First", m.pages.visible)
 	second, _ := playlist.New("Second", m.pages.visible)
-	m.playlists.lists = []playlist.List{first, second}
+	m.playlists.Lists = []playlist.List{first, second}
 	m.pages.saved = true
 	m.pages.detail = true
 	cmd := pageKey(m, 'J', "J")
@@ -356,12 +356,12 @@ func TestSavedPendingReplacementAlsoRejectsHomeAppend(t *testing.T) {
 	m.UI.ActiveTab = 0
 	pageKey(m, tea.KeyEnter, "")
 	pageKey(m, 'a', "a")
-	if len(m.session.entries) != 0 || !strings.Contains(m.Info.Message, "Wait") {
+	if len(m.session.Entries) != 0 || !strings.Contains(m.Info.Message, "Wait") {
 		t.Fatal("home append silently queued into soon-to-be-replaced session")
 	}
 	acceptQueueLoad(t, m)
 	pageKey(m, 'a', "a")
-	if len(m.session.entries) != 4 {
+	if len(m.session.Entries) != 4 {
 		t.Fatal("Home append did not resume after load")
 	}
 }
@@ -371,9 +371,9 @@ func TestSavedWriteFailureCancelsConcurrentSaveAndQuit(t *testing.T) {
 		t.Run(map[bool]string{false: "settings-first", true: "playlist-first"}[playlistFirst], func(t *testing.T) {
 			m := savedFixture(t)
 			list, _ := playlist.New("Existing", m.pages.visible)
-			m.playlists.lists = []playlist.List{list}
+			m.playlists.Lists = []playlist.List{list}
 			m.pages.saved = true
-			m.playlists.path = t.TempDir()
+			m.playlists.Path = t.TempDir()
 			playlistCmd := m.changePlaylist("remove", 0)
 			settingsCmd := m.saveSettings(true)
 			if playlistFirst {
@@ -389,7 +389,7 @@ func TestSavedWriteFailureCancelsConcurrentSaveAndQuit(t *testing.T) {
 				}
 				playlistResult(t, m, playlistCmd)
 			}
-			if m.exiting || !m.Error.Visible || len(m.playlists.lists[0].Tracks) != 3 {
+			if m.exiting || !m.Error.Visible || len(m.playlists.Lists[0].Tracks) != 3 {
 				t.Fatal("failed playlist write was lost on save-and-quit")
 			}
 		})
@@ -401,9 +401,12 @@ func TestSavedRemoteSourcesAreRedactedOnlyForDisplay(t *testing.T) {
 	// #nosec G101 -- deliberately fake credentials exercise presentation redaction.
 	url := "HTTPS://user:password@audio.test/a.mp3?token=private-secret"
 	list := playlist.List{ID: "remote", Name: "Online", Tracks: []library.Track{{Path: url}}}
-	m.playlists.lists = []playlist.List{list}
-	m.playlists.unavailable = playlistAvailability(m.playlists.lists)
-	if issue := m.playlists.unavailable[url]; issue != "" {
+	m.playlists.Lists = []playlist.List{list}
+	if err := playlist.Save(m.playlists.Path, m.playlists.Lists); err != nil {
+		t.Fatal(err)
+	}
+	playlistResult(t, m, m.loadPlaylists())
+	if issue := m.playlists.Unavailable[url]; issue != "" {
 		t.Fatalf("remote URL marked unavailable: %s", issue)
 	}
 	m.pages.collection = 0
@@ -417,7 +420,7 @@ func TestSavedRemoteSourcesAreRedactedOnlyForDisplay(t *testing.T) {
 			t.Fatalf("playlist display exposes %s", secret)
 		}
 	}
-	if m.playlists.lists[0].Tracks[0].Path != url {
+	if m.playlists.Lists[0].Tracks[0].Path != url {
 		t.Fatal("redaction changed operational URL")
 	}
 }
@@ -455,7 +458,7 @@ func TestPlaylistPrivateURLConfirmation(t *testing.T) {
 		}
 		request()
 		playlistResult(t, m, pageKey(m, 'y', "y"))
-		got, err := playlist.Load(m.playlists.path)
+		got, err := playlist.Load(m.playlists.Path)
 		if err != nil || len(got) != 1 || len(got[0].Tracks) != 1 || got[0].Tracks[0].Path != track.Path {
 			t.Fatalf("confirmed save did not preserve source: %v", err)
 		}

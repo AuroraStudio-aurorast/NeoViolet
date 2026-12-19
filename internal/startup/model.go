@@ -3,14 +3,21 @@ package startup
 
 import (
 	"os"
+	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/app"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/synth"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/mediactl"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ui"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ui/wizard"
 )
@@ -21,7 +28,7 @@ type settingsSaved struct {
 	Err    error
 }
 
-// Model owns startup phases; the embedded player continues owning all playback state.
+// Model owns startup phases; the engine owns playback after activation.
 type Model struct {
 	server                *ipc.Server
 	session               uint64
@@ -40,7 +47,9 @@ type Model struct {
 	accepted              *config.Config
 	pickerID              string
 	guiCapabilities       []string
-	controller            mediactl.Controller
+	host                  *app.Host
+	ready                 atomic.Pointer[app.Host]
+	mediaFactory          func() (mediactl.Controller, error)
 	deferredLoad          *ui.LoadTrackMsg
 	closed                bool
 }
@@ -51,7 +60,7 @@ func New(path string, cfg *config.Config, needsWizard bool, seek time.Duration, 
 	hint := os.Getenv("TERM_PROGRAM") == "neoviolet-gui"
 	if hint {
 		var err error
-		m.server, err = ipc.NewServer()
+		m.server, err = ipc.NewServer(synth.OpenmptVersion())
 		if err != nil {
 			logger.Warn("Startup IPC unavailable", "err", err)
 		}
@@ -80,12 +89,13 @@ func (m *Model) activate(cfg *config.Config) {
 	if m.path == "" && m.deferredLoad != nil {
 		m.path = m.deferredLoad.Path
 	}
-	m.player = ui.NewModelWithIPC(m.path, cfg, m.server, m.seek)
+	engine := playback.NewEngine(&playback.Controller{
+		Factory: audio.NewBeepPlayer, Input: media.ReadStdin,
+		Session: playback.Session{Volume: cfg.DefaultVolume},
+	})
+	m.host = app.NewHost(engine)
+	m.player = ui.NewModel(m.path, cfg, m.server, m.host, m.seek)
 	m.player.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
-	if m.controller != nil {
-		m.player.Update(ui.MediaCtlReadyMsg{Controller: m.controller})
-		m.controller = nil
-	}
 	if m.session != 0 {
 		m.player.Update(ipc.Event{Kind: "connected", Session: m.session})
 		m.player.Update(ipc.Event{Kind: "request", Session: m.session, Message: ipc.Message{Type: "client_hello", Client: "neoviolet-gui", Protocol: 1, Capabilities: m.guiCapabilities}})
@@ -97,13 +107,25 @@ func (m *Model) activate(cfg *config.Config) {
 	m.setup = nil
 }
 
+// EnableMedia fixes the startup preference before the terminal event loop runs.
+func (m *Model) EnableMedia() { m.mediaFactory = mediactl.New }
+
+func (m *Model) initPlayer() tea.Cmd {
+	cmd := m.player.Init()
+	m.host.StartOutputs(m.mediaFactory, m.server != nil)
+	if m.phase == "ready" {
+		m.ready.Store(m.host)
+	}
+	return cmd
+}
+
 // Init starts one socket reader and the current embedded model.
 func (m *Model) Init() tea.Cmd {
 	cmds := []tea.Cmd{m.waitIPC()}
 	if m.setup != nil {
 		cmds = append(cmds, m.setup.Init())
 	} else {
-		cmds = append(cmds, m.player.Init())
+		cmds = append(cmds, m.initPlayer())
 	}
 	if m.awaitGUI {
 		cmds = append(cmds, tea.Tick(2*time.Second, func(time.Time) tea.Msg { return guiWaitExpired{} }))
@@ -117,13 +139,9 @@ func (m *Model) Close() {
 		return
 	}
 	m.closed = true
+	m.ready.Store(nil)
 	if m.player != nil {
 		m.player.Close()
-	}
-	if m.controller != nil {
-		if err := m.controller.Close(); err != nil {
-			logger.Debug("Startup media cleanup", "err", err)
-		}
 	}
 	if m.server != nil {
 		m.server.Close()

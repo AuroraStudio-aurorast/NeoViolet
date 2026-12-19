@@ -78,11 +78,11 @@ func TestPanelAgentLabels(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			visible := make([]lyrics.VisibleLine, len(tc.agents))
+			lines := make([]lyrics.LyricLine, len(tc.agents))
 			for i, agent := range tc.agents {
-				visible[i] = lyrics.VisibleLine{Index: i, Line: lyrics.LyricLine{Agent: agent}}
+				lines[i] = lyrics.LyricLine{Agent: agent, Text: "word"}
 			}
-			got := panelAgentLabels(visible)
+			got := lyrics.NewTimeline(&lyrics.Data{Lines: lines}, "").Labels()
 			if len(got) != len(tc.want) {
 				t.Fatalf("labels = %v, want %v", got, tc.want)
 			}

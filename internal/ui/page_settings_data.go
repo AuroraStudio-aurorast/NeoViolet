@@ -24,7 +24,7 @@ func samplePageSettings() []pageSetting {
 		{group: 1, key: "lyrics.enabled", label: "Show lyrics", value: "On", options: []string{"On", "Off"}},
 		{group: 1, key: "lyrics.fetch.enabled", label: "Online lyrics", value: "On", options: []string{"On", "Off"}},
 		{group: 1, key: "lyrics.panel.mode", label: "Panel mode", value: "auto", options: []string{"auto", "on", "off"}},
-		{group: 1, key: "lyrics.format_priority", label: "Format priority", value: "9 formats · reorder…", kind: "formats"},
+		{group: 1, key: "lyrics.format_priority", label: "Format priority", kind: "formats"},
 		{group: 2, key: "icon_theme", label: "Icon theme", value: "fallback", options: []string{"fallback", "nerd", "emoji"}},
 		{group: 2, key: "accent.auto_accent", label: "Auto accent", value: "On", options: []string{"On", "Off"}},
 		{group: 2, key: "progress_bar.show_percentage", label: "Progress percentage", value: "Off", options: []string{"Off", "On"}},

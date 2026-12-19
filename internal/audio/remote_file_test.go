@@ -5,23 +5,20 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
 )
 
 // Remote decode tests exercise the real HTTP/decoder chain without a speaker device.
 func remoteTestPlayer(t *testing.T) *Player {
 	t.Helper()
-	initialized := false
-	initSpeakerOnce.Do(func() { initialized = true; speakerSampleRate = 44100; initSpeakerErr = nil })
-	if initialized {
-		t.Cleanup(func() { initSpeakerOnce = sync.Once{}; speakerSampleRate = 0; initSpeakerErr = nil })
-	}
 	player := NewPlayer()
 	t.Cleanup(func() { _ = player.Close() })
 	return player
@@ -83,7 +80,7 @@ func TestRemoteWAVWaitsForCompleteDownloadAndPreservesSplitSamples(t *testing.T)
 		t.Fatal("Open did not complete after EOF")
 	}
 	samples := make([][2]float64, 2)
-	n, _ := player.streamer.Stream(samples)
+	n, _ := player.source.Stream.Stream(samples)
 	if n != 2 || samples[0][0] != 0.125 || samples[1][0] != -0.125 {
 		t.Fatalf("lost or corrupted PCM: %d frames, %v", n, samples)
 	}
@@ -126,7 +123,7 @@ func TestRemoteAudioDetectsFormatBehindScriptAndWrongExtension(t *testing.T) {
 					t.Fatalf("%s: %v", path, err)
 				}
 				samples := make([][2]float64, 8)
-				if n, _ := player.streamer.Stream(samples); n == 0 {
+				if n, _ := player.source.Stream.Stream(samples); n == 0 {
 					t.Fatal("no decoded samples")
 				}
 				if player.Duration() <= 0 {
@@ -140,6 +137,15 @@ func TestRemoteAudioDetectsFormatBehindScriptAndWrongExtension(t *testing.T) {
 	}
 }
 
+func TestRemoteRequestCancellationRemainsDetectable(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	player := NewPlayer()
+	err := player.OpenContext(ctx, "https://audio.example.test/a.mp3?token=private")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled Open = %v", err)
+	}
+}
 func TestRemoteCachedFileSurvivesRequestCancellation(t *testing.T) {
 	data := remoteWAV(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(data) }))
@@ -152,10 +158,10 @@ func TestRemoteCachedFileSurvivesRequestCancellation(t *testing.T) {
 	}
 	cancel()
 	samples := make([][2]float64, 2)
-	if n, _ := player.streamer.Stream(samples); n != 2 {
+	if n, _ := player.source.Stream.Stream(samples); n != 2 {
 		t.Fatalf("complete cached audio cancelled after open: %d frames", n)
 	}
-	cacheDir := player.file.(*remoteCache).tempDir
+	cacheDir := filepath.Dir(player.source.Input.(*media.Source).File().Name())
 	if err := player.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -163,43 +169,6 @@ func TestRemoteCachedFileSurvivesRequestCancellation(t *testing.T) {
 		t.Fatalf("remote cache survived Close: %v", err)
 	}
 }
-
-func TestRemoteRequestCancellationRemainsDetectable(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	player := NewPlayer()
-	err := player.OpenContext(ctx, "https://audio.example.test/a.mp3?token=private")
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("cancelled Open = %v", err)
-	}
-}
-func TestRemoteCacheSizeLimit(t *testing.T) {
-	for _, size := range []int64{8, -1, 9} {
-		for _, data := range []string{"12345678", "123456789"} {
-			if size >= 0 && int64(len(data)) != size {
-				continue
-			}
-			resp := &http.Response{Body: io.NopCloser(bytes.NewBufferString(data)), ContentLength: size}
-			cache, err := downloadAudio(resp, 8)
-			if len(data) > 8 {
-				if err == nil {
-					_ = cache.Close()
-					t.Fatalf("accepted oversized response with length %d", size)
-				}
-				continue
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			got, err := io.ReadAll(cache.file)
-			_ = cache.Close()
-			if err != nil || string(got) != data {
-				t.Fatalf("cache at limit = %q, %v", got, err)
-			}
-		}
-	}
-}
-
 func TestRemoteMP2BehindLongID3Tag(t *testing.T) {
 	mp2, err := os.ReadFile("../../testdata/test_mp2.mp2")
 	if err != nil {

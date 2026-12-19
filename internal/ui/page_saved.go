@@ -13,22 +13,22 @@ func (m *Model) renderCollections(c *pageCanvas, focused bool) {
 	w, h := c.width, len(c.rows)
 	c.pair(0, 1, w-2, "Saved playlists", "Queue  [ Saved ]")
 	switch {
-	case state.loading || !state.loaded:
+	case state.Loading || !state.Loaded:
 		c.dim(3, 2, "Loading playlists…")
 		return
-	case state.err != "":
+	case state.LoadErr != nil:
 		c.label(3, 2, "Cannot read playlists.json")
-		c.dim(5, 2, truncateLine(browserDisplayText(state.err), w-4))
+		c.dim(5, 2, truncateLine(browserDisplayText(state.LoadErr.Error()), w-4))
 		c.dim(h-1, 1, "Repair file · r Retry · v Queue")
 		return
-	case len(state.lists) == 0:
+	case len(state.Lists) == 0:
 		c.dim(1, 1, "0 playlists")
 		c.text(4, 2, "No saved playlists yet")
 		c.dim(6, 2, "c Create · s Save session queue")
 		c.dim(h-1, 1, "c Create · s Save queue · r Refresh · v Queue")
 		return
 	}
-	status := fmt.Sprintf("%d playlists · %d/%d selected", len(state.lists), p.collection+1, len(state.lists))
+	status := fmt.Sprintf("%d playlists · %d/%d selected", len(state.Lists), p.collection+1, len(state.Lists))
 	if state.save != nil {
 		status = "Saving playlist…"
 	}
@@ -47,8 +47,8 @@ func (m *Model) renderCollections(c *pageCanvas, focused bool) {
 		}
 		stride := playlistStride(h)
 		slots := listCapacity(h, 4, 1, stride)
-		start := p.viewports.collections.start(p.collection, len(state.lists), slots)
-		for n, list := range state.lists[start:min(len(state.lists), start+slots)] {
+		start := p.viewports.collections.start(p.collection, len(state.Lists), slots)
+		for n, list := range state.Lists[start:min(len(state.Lists), start+slots)] {
 			i, y := start+n, 4+n*stride
 			c.text(y, 2, truncateLine(browserDisplayText(list.Name), listW-1))
 			if stride > 1 {
@@ -85,7 +85,7 @@ func (m *Model) renderCollections(c *pageCanvas, focused bool) {
 			title = browserDisplayText(audiourl.Redact(track.Path))
 		}
 		right := trackClock(track)
-		if state.unavailable[track.Path] != "" {
+		if state.Unavailable[track.Path] != "" {
 			right = "Missing"
 		}
 		c.pair(y, x, cw, fmt.Sprintf("%02d  %s", i+1, title), right)
@@ -96,7 +96,7 @@ func (m *Model) renderCollections(c *pageCanvas, focused bool) {
 	if p.detail && len(current.Tracks) > 0 {
 		track := current.Tracks[min(p.savedTrack, len(current.Tracks)-1)]
 		path := browserDisplayText(audiourl.Redact(track.Path))
-		if reason := state.unavailable[track.Path]; reason != "" {
+		if reason := state.Unavailable[track.Path]; reason != "" {
 			path = reason + ": " + path
 		}
 		c.dim(h-2, x, truncateLine(path, cw))

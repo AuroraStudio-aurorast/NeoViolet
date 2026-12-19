@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"sort"
 	"strings"
 	"time"
 
@@ -27,7 +28,7 @@ func panelWindow(m *Model, plan layoutPlan) []panelRow {
 		return rows
 	}
 
-	visible := m.Audio.Lyrics.VisibleLines()
+	visible := m.Audio.lyricTimeline().VisibleLines()
 	if len(visible) == 0 {
 		return rows
 	}
@@ -43,10 +44,10 @@ func panelWindow(m *Model, plan layoutPlan) []panelRow {
 	// whole visible sequence and shared by the current group and the context
 	// lines; deciding it per rendered window would relabel the same singer
 	// whenever the window scrolled.
-	labels := panelAgentLabels(visible)
+	labels := m.Audio.lyricTimeline().Labels()
 
-	cur := make([]panelRow, 0, len(visible))
-	for pos := first; pos <= last; pos++ {
+	cur := make([]panelRow, 0, innerH)
+	for pos := first; pos <= last && len(cur) < innerH; pos++ {
 		cur = append(cur, panelLineRows(m, visible[pos].Line, innerW, format.MaxWrapRows, lit(visible[pos].Line), labels[pos])...)
 	}
 	if len(cur) == 0 {
@@ -110,12 +111,15 @@ func place(rows []panelRow, start int, rs []panelRow) {
 func panelCurrent(m *Model, visible []lyrics.VisibleLine) (first, last int, highlight bool) {
 	if active := m.Audio.ActiveLyricLines; len(active) > 0 {
 		first, last = -1, -1
-		for i := range visible {
-			if lineIsActive(visible[i].Line, active) {
-				if first < 0 {
-					first = i
+		for _, a := range active {
+			i := sort.Search(len(visible), func(i int) bool { return visible[i].Line.Time >= a.Time })
+			for ; i < len(visible) && visible[i].Line.Time == a.Time; i++ {
+				if visible[i].Line.Text == a.Text && visible[i].Line.Agent == a.Agent {
+					if first < 0 {
+						first = i
+					}
+					last = i
 				}
-				last = i
 			}
 		}
 		if first >= 0 {
@@ -128,13 +132,7 @@ func panelCurrent(m *Model, visible []lyrics.VisibleLine) (first, last int, high
 	// not drawn as current: it has ended. Only a line carrying an end can leave the
 	// panel in this state, because an unbounded line stays active until the next one
 	// starts, so this never dims a line a format considers still playing.
-	best := -1
-	for i := range visible {
-		if visible[i].Line.Time > m.Audio.Elapsed {
-			break
-		}
-		best = i
-	}
+	best := sort.Search(len(visible), func(i int) bool { return visible[i].Line.Time > m.Audio.Elapsed }) - 1
 	if best < 0 {
 		return 0, 0, false
 	}
@@ -172,7 +170,7 @@ func panelLineRows(m *Model, line lyrics.LyricLine, innerW, maxRows int, highlig
 	if line.PartCount() == 1 {
 		return wrapLineRows(panelLineSpans(m, line, highlight, showAgent, false), innerW, maxRows)
 	}
-	translated := m.Audio.Lyrics.TranslationsInParts
+
 	rows := make([]panelRow, 0, line.PartCount())
 	for i := 0; i < line.PartCount(); i++ {
 		if strings.TrimSpace(line.Part(i)) == "" {
@@ -180,7 +178,7 @@ func panelLineRows(m *Model, line lyrics.LyricLine, innerW, maxRows int, highlig
 		}
 		// The label belongs to the line, not to each of its parts: the
 		// translation row of a bilingual line must not repeat "NAME: ".
-		rows = append(rows, wrapLineRows(panelLineSpans(m, partLine(line, i), highlight, i == 0 && showAgent, translated && i > 0), innerW, maxRows)...)
+		rows = append(rows, wrapLineRows(panelLineSpans(m, partLine(line, i), highlight, i == 0 && showAgent, m.Audio.Lyrics.PartRole(line, i) == lyrics.Translation), innerW, maxRows)...)
 	}
 	return rows
 }
@@ -275,20 +273,9 @@ func panelLineText(d *lyrics.Data, line lyrics.LyricLine, showAgent bool) string
 	return d.LineDisplayText(line)
 }
 
-// panelAgentLabels marks the lines whose agent label the panel shows. The label
-// marks a change of singer rather than repeating the same name on every line:
-// the first line carrying an agent is labelled, and so is every later line whose
-// agent differs from the previous line that carried one. A line without an agent
-// is never labelled and never resets the block, so a single-singer file is
-// labelled once and an agentless interlude does not re-label the same singer.
-func panelAgentLabels(visible []lyrics.VisibleLine) []bool {
-	labels := make([]bool, len(visible))
-	last := ""
-	for i := range visible {
-		if agent := visible[i].Line.Agent; agent != "" && agent != last {
-			labels[i] = true
-			last = agent
-		}
+func (a *AudioState) lyricTimeline() *lyrics.Timeline {
+	if !a.timeline.Matches(a.Lyrics, a.AgentFilter) {
+		a.timeline = lyrics.NewTimeline(a.Lyrics, a.AgentFilter)
 	}
-	return labels
+	return a.timeline
 }

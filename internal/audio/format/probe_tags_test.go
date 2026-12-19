@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/media/metadata"
 )
 
 func probeID3Tag(items [][2]string) []byte {
@@ -59,12 +61,12 @@ func TestProbeTagPrecedenceMatchesPlayback(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := Metadata{"Legacy", "Legacy artist", "Legacy album"}
+			want := Metadata{Title: "Legacy", Artist: "Legacy artist", Album: "Legacy album"}
 			if leading {
-				want = Metadata{"New", "New artist", "New album"}
+				want = Metadata{Title: "New", Artist: "New artist", Album: "New album"}
 			}
-			if got.Metadata != want || NewMetadataReader().Read(path) != want {
-				t.Fatalf("probe=%+v playback=%+v want=%+v", got.Metadata, NewMetadataReader().Read(path), want)
+			if got.Metadata != want || Metadata(metadata.Read(path).Text) != want {
+				t.Fatalf("probe=%+v playback=%+v want=%+v", got.Metadata, Metadata(metadata.Read(path).Text), want)
 			}
 		})
 	}

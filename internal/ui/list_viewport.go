@@ -69,10 +69,10 @@ func (m *Model) syncListViewports() {
 		p.viewports.scopes.reveal(p.scope, len(p.scopes), max(1, min(10, h-8)))
 	case 1:
 		if !p.saved {
-			p.viewports.queue.reveal(p.cursors[1], len(m.session.entries), listCapacity(h, 4, 1, playlistStride(h)))
+			p.viewports.queue.reveal(p.cursors[1], len(m.session.Entries), listCapacity(h, 4, 1, playlistStride(h)))
 			return
 		}
-		p.viewports.collections.reveal(p.collection, len(m.playlists.lists), listCapacity(h, 4, 1, playlistStride(h)))
+		p.viewports.collections.reveal(p.collection, len(m.playlists.Lists), listCapacity(h, 4, 1, playlistStride(h)))
 		if list := m.selectedPlaylist(); list != nil {
 			if p.viewports.collectionID != list.ID {
 				p.viewports.tracks.top = 0

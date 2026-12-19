@@ -5,10 +5,10 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
-func effectsCanvas(width, height, selected int, settings audio.EffectsSettings) *pageCanvas {
+func effectsCanvas(width, height, selected int, settings playback.EffectsSettings) *pageCanvas {
 	m := setupModel()
 	m.pages.effect = selected
 	m.pages.effects = settings
@@ -17,7 +17,7 @@ func effectsCanvas(width, height, selected int, settings audio.EffectsSettings) 
 	return c
 }
 func TestEffectsPolishSignedReadoutAndDirectionalPan(t *testing.T) {
-	c := effectsCanvas(82, 23, 0, audio.EffectsSettings{Gains: [5]float64{2.5, -3, 0, 6, -12}, Pan: -.3})
+	c := effectsCanvas(82, 23, 0, playback.EffectsSettings{Gains: [5]float64{2.5, -3, 0, 6, -12}, Pan: -.3})
 	body := stripANSI(c.String())
 	for _, want := range []string{"+2.5", "-3.0", "+6.0", "L 30%"} {
 		if !strings.Contains(body, want) {
@@ -29,7 +29,7 @@ func TestEffectsPolishSignedReadoutAndDirectionalPan(t *testing.T) {
 	}
 }
 func TestEffectsPolishFocusStaysLocalToReadout(t *testing.T) {
-	c := effectsCanvas(82, 23, 2, audio.EffectsSettings{})
+	c := effectsCanvas(82, 23, 2, playback.EffectsSettings{})
 	if len(c.selections) == 0 || len(c.selections) > 2 {
 		t.Fatal("focus paints an entire rail rather than the active control")
 	}
@@ -38,11 +38,11 @@ func TestEffectsPolishFocusStaysLocalToReadout(t *testing.T) {
 	}
 }
 func TestEffectsPolishNarrowWindowPrioritizesSelectedPane(t *testing.T) {
-	eq := stripANSI(effectsCanvas(66, 10, 0, audio.EffectsSettings{}).String())
+	eq := stripANSI(effectsCanvas(66, 10, 0, playback.EffectsSettings{}).String())
 	if !strings.Contains(eq, "Channels →") || strings.Contains(eq, "Swap L/R") {
 		t.Fatal("minimum window compresses both panes")
 	}
-	channels := stripANSI(effectsCanvas(66, 10, 9, audio.EffectsSettings{Bypass: true}).String())
+	channels := stripANSI(effectsCanvas(66, 10, 9, playback.EffectsSettings{Bypass: true}).String())
 	for _, want := range []string{"← Equalizer", "Pan", "Mono", "Swap L/R", "Preamp", "Bypass"} {
 		if !strings.Contains(channels, want) {
 			t.Fatalf("missing narrow control %q", want)
@@ -54,7 +54,7 @@ func TestEffectsPolishEveryControlRemainsVisibleAcrossBreakpoints(t *testing.T) 
 	for _, width := range []int{42, 66, 70, 72, 76, 82, 118} {
 		for _, height := range []int{10, 12, 13, 14, 15, 16, 17, 18, 21, 23, 32} {
 			for selected, label := range labels {
-				settings := audio.EffectsSettings{Gains: [5]float64{-12, -6, 0, 6, 12}, Pan: 1, PreampDB: -12, Mono: true, Swap: true, Bypass: true}
+				settings := playback.EffectsSettings{Gains: [5]float64{-12, -6, 0, 6, 12}, Pan: 1, PreampDB: -12, Mono: true, Swap: true, Bypass: true}
 				c := effectsCanvas(width, height, selected, settings)
 				frame := c.String()
 				rows := strings.Split(frame, "\n")
@@ -93,7 +93,7 @@ func TestEffectsPanCenterKnobOverwritesCenterTickForBothRailParities(t *testing.
 // Measure the visible rail at an unchanged band, independently of the layout formula.
 func effectRailRows(t *testing.T, height int) (int, int, []string) {
 	t.Helper()
-	c := effectsCanvas(82, height, 0, audio.EffectsSettings{})
+	c := effectsCanvas(82, height, 0, playback.EffectsSettings{})
 	rows := strings.Split(stripANSI(c.String()), "\n")
 	first, last := -1, -1
 	for y, row := range rows {

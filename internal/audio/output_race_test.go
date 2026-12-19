@@ -1,48 +1,52 @@
-//go:build race
-
 package audio
 
 import (
-	"sync"
 	"testing"
+	"time"
+
+	"github.com/gopxl/beep/v2"
 )
 
-// This checks the happens-before relationship with the race detector rather
-// than depending on the scheduler to expose a stale sample-rate value.
 func TestPlayerOutputSyntheticSpeakerRateSynchronization(t *testing.T) {
-	if speakerSampleRate != 0 {
-		t.Skip("speaker already initialized by an audio device test")
+	outputMixer(t)
+	started, release := make(chan struct{}), make(chan struct{})
+	localSpeaker.init = func(beep.SampleRate, int) error {
+		close(started)
+		<-release
+		return nil
 	}
-	initSpeakerOnce = sync.Once{}
-	t.Cleanup(func() {
-		initSpeakerOnce = sync.Once{}
-		speakerSampleRate = 0
-	})
-	started := make(chan struct{})
-	release := make(chan struct{})
-	initialized := make(chan struct{})
-	go func() {
-		defer close(initialized)
-		initSpeakerOnce.Do(func() {
-			close(started)
-			<-release
-			speakerSampleRate = 48000
-		})
-	}()
+	initialized := make(chan error, 1)
+	go func() { initialized <- localSpeaker.start(48000) }()
 	<-started
 	p := NewPlayer()
 	p.SetTrackerBackend("gotracker")
 	t.Cleanup(func() { _ = p.Close() })
+	// A pending device start must not block opening another source.
 	done := make(chan error, 1)
-	go func() {
-		done <- p.Open("synth/testdata/minimal.mod")
-	}()
-	// No channel carries the initialization result to the opening goroutine.
-	// Its rate read must synchronize through Once.Do, regardless of which
-	// goroutine runs first after this release. Reading before Once.Do races.
-	close(release)
-	<-initialized
-	if err := <-done; err != nil {
+	go func() { done <- p.Open("synth/testdata/minimal.mod") }()
+	select {
+	case err := <-done:
+		close(release)
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("preparation blocked on device initialization")
+	}
+	if err := <-initialized; err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Format().SampleRate; got != 44100 {
+		t.Fatalf("prepared rate = %v", got)
+	}
+	if err := p.Play(); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := p.playbackStream.(*beep.Resampler); !ok || p.EffectsSampleRate() != 48000 {
+		t.Fatal("prepared synth did not adapt to 48 kHz output")
+	}
+	if err := p.Open("synth/testdata/minimal.mod"); err != nil {
 		t.Fatal(err)
 	}
 	if got := p.Format().SampleRate; got != 48000 {

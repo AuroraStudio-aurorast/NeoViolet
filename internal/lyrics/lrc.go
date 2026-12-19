@@ -17,14 +17,10 @@ var (
 )
 
 func init() {
-	RegisterParser("lrc", &lrcParser{})
+	RegisterParser(FormatDescriptor{Name: "lrc", DisplayName: "Standard Synced Lyrics File", Source: Sidecar, Extensions: []string{".lrc"}, LyricParser: &lrcParser{}})
 }
 
 type lrcParser struct{}
-
-func (p *lrcParser) FindSidecar(audioPath string) string {
-	return findSidecarWithExt(audioPath, ".lrc")
-}
 
 func (p *lrcParser) Parse(r io.Reader, sourcePath string) (*Data, error) {
 	data, err := readAllWithLimit(r)

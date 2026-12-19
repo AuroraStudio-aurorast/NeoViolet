@@ -104,6 +104,20 @@ func TestDecodeM4A_Streamer(t *testing.T) {
 	if n != 100 {
 		t.Errorf("expected 100 samples after seek, got %d", n)
 	}
+	// The last packet is partial. Seeking to its last audible frame must
+	// return exactly one frame and then EOF.
+	if streamer.Len() != 5*int(format.SampleRate) {
+		t.Fatalf("unexpected frame count: %d", streamer.Len())
+	}
+	if err := streamer.Seek(streamer.Len() - 1); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := streamer.Stream(samples); n != 1 {
+		t.Fatalf("last read = %d frames", n)
+	}
+	if n, ok := streamer.Stream(samples); n != 0 || ok {
+		t.Fatalf("after EOF: %d, %v", n, ok)
+	}
 }
 
 func TestDecodeM4A_ImplementsStreamSeekCloser(_ *testing.T) {

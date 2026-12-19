@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/accent"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
@@ -24,7 +25,7 @@ func wiredSettingsModel(t *testing.T) *Model {
 	cfg.IconTheme = "fallback"
 	cfg.SeekStep = 13
 	cfg.DefaultVolume = .4
-	m := NewModel("", &cfg)
+	m := newTestModel("", &cfg)
 	m.UI.ActiveTab = 3
 	m.UI.Focus = FocusContent
 	return m
@@ -247,11 +248,12 @@ func TestSettingsHiddenLyricsStayHiddenWhenFetchFinishes(t *testing.T) {
 	m := wiredSettingsModel(t)
 	m.Audio.CurrentSong = "Song"
 	m.Audio.Artist = "Artist"
-	m.LyricsFetching = true
+	setTestLyrics(m, &lyrics.Data{}, nil)
+	result := m.fetchLyricsManual()()
 	m.pages.cursors[3] = settingIndex(m, "Show lyrics")
 	pageKey(m, tea.KeyEnter, "")
 	completeSettingsCmd(t, m, pageKey(m, 's', "s"))
-	_, _ = handleFetchLyricsResult(m, FetchLyricsResultMsg{Sig: m.currentSig(), Data: &lyrics.Data{}})
+	_, _ = m.Update(result)
 	if m.Audio.ShowLyrics {
 		t.Fatal("late lyric fetch undid saved disabled preference")
 	}
@@ -308,7 +310,7 @@ func TestSettingsEnablingLyricsLoadsCurrentSidecar(t *testing.T) {
 	if err := os.WriteFile(strings.TrimSuffix(path, ".flac")+".lrc", []byte("[00:00.00]Current track lyric\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	m.Audio.Player = &mockPlayer{path: path}
+	mountPlayer(m, &mockPlayer{path: path})
 	m.pages.cursors[3] = settingIndex(m, "Show lyrics")
 	pageKey(m, tea.KeyEnter, "")
 	cmd := pageKey(m, 's', "s")
@@ -335,23 +337,27 @@ func TestSettingsDisabledDefaultStillAllowsManualOnlineLyrics(t *testing.T) {
 	m.Audio.ShowLyrics = false
 	m.Audio.CurrentSong = "Song"
 	m.Audio.Artist = "Artist"
-	m.Audio.Player = &mockPlayer{}
+	mountPlayer(m, &mockPlayer{})
+	setTestLyrics(m, &lyrics.Data{}, nil)
 	_, cmd := executeLrcCommand(m, []string{"lrc", "switch", "online"})
 	if cmd == nil {
 		t.Fatal("manual request was blocked by saved default")
 	}
-	_, _ = handleFetchLyricsResult(m, FetchLyricsResultMsg{Revision: m.settingsLyricsRevision, Sig: m.currentSig(), Data: &lyrics.Data{}})
+	_, _ = m.Update(cmd())
 	if !m.Audio.ShowLyrics {
 		t.Fatal("saved default blocked an explicitly requested lyric result")
 	}
 }
 func TestSettingsLateSidecarDoesNotUndoExplicitLyricsOff(t *testing.T) {
 	m := wiredSettingsModel(t)
-	m.Audio.Player = &mockPlayer{path: filepath.Join(t.TempDir(), "song.flac")}
-	_ = m.loadSettingsLyrics()
-	revision := m.settingsLyricsRevision
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "song.lrc"), []byte("[00:01.00]late"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	mountPlayer(m, &mockPlayer{path: filepath.Join(dir, "song.flac")})
+	result := m.loadSettingsLyrics()()
 	_, _ = executeLrcCommand(m, []string{"lrc", "off"})
-	_, _ = m.Update(settingsLyricsMsg{generation: m.activeGeneration, revision: revision, data: &lyrics.Data{}})
+	_, _ = m.Update(result)
 	if m.Audio.ShowLyrics || m.LyricsFetching {
 		t.Fatal("late settings sidecar undid explicit off")
 	}
@@ -359,17 +365,13 @@ func TestSettingsLateSidecarDoesNotUndoExplicitLyricsOff(t *testing.T) {
 
 func TestSettingsInvalidationDoesNotRetainOldPendingCache(t *testing.T) {
 	m := wiredSettingsModel(t)
-	sig := m.currentSig()
-	old := m.fetchCache
-	old.Store(sig, fetch.CachePending, nil)
+	mountPlayer(m, &mockPlayer{})
+	m.Audio.CurrentSong, m.Audio.Artist = "song", "artist"
+	setTestLyrics(m, nil, fetch.ErrNotFound)
+	old := automaticLyrics(m, "song.mp3")
 	_, _ = executeLrcCommand(m, []string{"lrc", "off"})
-	_, _ = handleFetchLyricsResult(m, FetchLyricsResultMsg{Sig: sig, Err: fetch.ErrOffline})
-	if _, _, ok := m.fetchCache.Lookup(sig); ok {
-		t.Fatal("old request still blocks later lyric fetches")
-	}
-	// A stale worker may finish later; it cannot write into the active request cache.
-	old.Store(sig, fetch.CacheNotFound, nil)
-	if _, _, ok := m.fetchCache.Lookup(sig); ok {
-		t.Fatal("stale worker overwrote the new request cache")
+	_, _ = m.Update(old())
+	if automaticLyrics(m, "song.mp3") == nil {
+		t.Fatal("stale worker blocked later fetches")
 	}
 }

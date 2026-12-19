@@ -200,6 +200,16 @@ func openmptCString(p unsafe.Pointer) string {
 
 // Stream implements beep.Streamer.
 func (p *OpenmptPlayer) Stream(samples [][2]float64) (n int, ok bool) {
+	n, ok = p.StreamPCM(samples)
+	if ok {
+		// The live mixer expects the final block padded to its full size.
+		return len(samples), true
+	}
+	return n, false
+}
+
+// StreamPCM reports only the frames produced by the module.
+func (p *OpenmptPlayer) StreamPCM(samples [][2]float64) (int, bool) {
 	// The whole call stays under the lock: Close frees the module handle that
 	// fillSamples renders from and Stop rewinds the state it writes, so the
 	// three have to be mutually exclusive. One call renders its own sample
@@ -218,16 +228,14 @@ func (p *OpenmptPlayer) Stream(samples [][2]float64) (n int, ok bool) {
 		return len(samples), true
 	}
 
-	p.fillSamples(samples, p.volumeScale, &p.elapsed, p.duration)
-
-	return len(samples), true
+	return p.fillSamples(samples, p.volumeScale, &p.elapsed, p.duration), true
 }
 
 // fillSamples renders module audio into samples and advances elapsed. The
 // caller must hold p.mu: this reads p.mod, which Close frees, and writes
 // p.renderSamples, p.renderPos and p.finished, which Stop also writes under the
 // same lock.
-func (p *OpenmptPlayer) fillSamples(samples [][2]float64, vs float64, elapsed *time.Duration, duration time.Duration) {
+func (p *OpenmptPlayer) fillSamples(samples [][2]float64, vs float64, elapsed *time.Duration, duration time.Duration) int {
 	buf := make([]int16, openmptBlockSize*2)
 	sampleDur := time.Second / time.Duration(p.sampleRate)
 
@@ -235,10 +243,8 @@ func (p *OpenmptPlayer) fillSamples(samples [][2]float64, vs float64, elapsed *t
 		if *elapsed >= duration {
 			p.finished = true
 			p.isPlaying = false
-			for j := i; j < len(samples); j++ {
-				samples[j] = [2]float64{}
-			}
-			return
+			clear(samples[i:])
+			return i
 		}
 
 		if p.renderPos >= len(p.renderSamples) {
@@ -250,10 +256,8 @@ func (p *OpenmptPlayer) fillSamples(samples [][2]float64, vs float64, elapsed *t
 			if count == 0 {
 				p.finished = true
 				p.isPlaying = false
-				for j := i; j < len(samples); j++ {
-					samples[j] = [2]float64{}
-				}
-				return
+				clear(samples[i:])
+				return i
 			}
 			p.renderSamples = make([][2]float64, int(count))
 			for j := 0; j < int(count); j++ {
@@ -270,6 +274,7 @@ func (p *OpenmptPlayer) fillSamples(samples [][2]float64, vs float64, elapsed *t
 		samples[i][1] = softClip(s[1] * vs)
 		*elapsed += sampleDur
 	}
+	return len(samples)
 }
 
 // Err always returns nil: a module is either loaded by the constructor or not

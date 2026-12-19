@@ -1,8 +1,6 @@
 package ui
 
 import (
-	tea "charm.land/bubbletea/v2"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,6 +8,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 )
 
 func TestOpenAliasesRaiseCommandLimitForLongURLs(t *testing.T) {
@@ -39,8 +41,8 @@ func TestOpenCommandAndAliasesAcceptRemoteAudioURLs(t *testing.T) {
 				Rest:  remoteURL,
 			})
 			t.Cleanup(func() {
-				if m.pendingLoad != nil {
-					m.pendingLoad.cancel()
+				if core(m).Pending != nil {
+					core(m).Pending.Cancel()
 				}
 			})
 			if m.Error.Message != "" {
@@ -76,8 +78,8 @@ func TestIPCOpenAcceptsRemoteAudioURL(t *testing.T) {
 		t.Fatal("IPC URL did not enter the normal audio loading path")
 	}
 	t.Cleanup(func() {
-		if m.pendingLoad != nil {
-			m.pendingLoad.cancel()
+		if core(m).Pending != nil {
+			core(m).Pending.Cancel()
 		}
 	})
 }
@@ -101,7 +103,7 @@ func TestRemoteLoadCancellationInterruptsStalledBody(t *testing.T) {
 	finished := make(chan tea.Msg, 1)
 	go func() { finished <- cmd() }()
 	<-started
-	m.pendingLoad.cancel()
+	core(m).Pending.Cancel()
 	select {
 	case result := <-finished:
 		if result != nil {
@@ -167,7 +169,7 @@ func TestRemoteLoadedTrackSkipsLocalLyricSidecars(t *testing.T) {
 	m.Config.Lyrics.FormatPriority = []string{"embedded", "lrc"}
 	source := "https://audio.example.test/track.mp3?token=private-success-secret"
 	player := &remoteDisplayPlayer{mockPlayer{path: source}}
-	handleAudioLoaded(m, AudioLoadedMsg{Player: player, Path: source, Generation: m.loadGeneration})
+	deliver(m, AudioLoadedMsg{Player: player, Path: source, Generation: m.loadGeneration})
 	// #nosec G304 -- reads only the logger fixture in this test's private temp directory.
 	contents, err := os.ReadFile(filepath.Join(dir, "neoviolet.log"))
 	if err != nil {
@@ -181,8 +183,8 @@ func TestRemoteLoadedTrackSkipsLocalLyricSidecars(t *testing.T) {
 func TestRemoteQueueFormatOmitsQueryAndKeepsSource(t *testing.T) {
 	m := setupModel()
 	source := "https://audio.example.test/track.mp3?token=private-secret"
-	m.acceptQueueTrack(source)
-	track := m.session.entries[0].track
+	deliver(m, AudioLoadedMsg{Player: &mockPlayer{}, Path: source})
+	track := m.session.Entries[0].Track
 	if track.Path != source {
 		t.Fatal("operational source was redacted")
 	}
@@ -216,7 +218,7 @@ func TestOnlineOpenHistoryKeepsSignedURLInSessionOnly(t *testing.T) {
 		setCommand(m, command)
 		executeCommand(m)
 	}
-	m.pendingLoad.cancel()
+	core(m).Pending.Cancel()
 	if len(m.CommandHistory) != 2 || m.CommandHistory[1] != signed {
 		t.Fatal("signed command should remain available within the session")
 	}

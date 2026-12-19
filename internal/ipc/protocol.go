@@ -121,7 +121,6 @@ package ipc
 import (
 	"encoding/json"
 
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/synth"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/version"
 )
@@ -215,6 +214,6 @@ type PlaybackState struct {
 }
 
 // Hello identifies the running TUI and its independent wire capabilities.
-func Hello() Message {
-	return Message{Type: "hello", Protocol: 1, Version: version.Version, LibopenmptVersion: synth.OpenmptVersion(), Capabilities: []string{"results", "state", "playback", "request_quit", "startup", "file_picker", "audio_file_picker", "settings_navigation", "settings_preferences", "settings_file_picker", "preferences_feedback", "player_recovery", "track_playback"}}
+func Hello(openmptVersion string) Message {
+	return Message{Type: "hello", Protocol: 1, Version: version.Version, LibopenmptVersion: openmptVersion, Capabilities: []string{"results", "state", "playback", "request_quit", "startup", "file_picker", "audio_file_picker", "settings_navigation", "settings_preferences", "settings_file_picker", "preferences_feedback", "player_recovery", "track_playback"}}
 }

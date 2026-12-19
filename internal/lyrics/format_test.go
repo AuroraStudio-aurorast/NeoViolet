@@ -515,9 +515,8 @@ func TestLYS_ActiveLinesFilter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Parse() error: %v", err)
 	}
-	d.AgentFilter = "v1"
 	t1 := 1000 * time.Millisecond
-	active := d.ActiveLines(t1)
+	active := NewTimeline(d, "v1").At(t1).Active
 	if len(active) != 1 {
 		t.Errorf("filtered v1 at %v: expected 1 line, got %d", t1, len(active))
 	}

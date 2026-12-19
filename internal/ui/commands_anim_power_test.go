@@ -24,7 +24,7 @@ func batteryModel(t *testing.T, fixture string, percent int) *Model {
 		return power.Status{Percent: percent, OnBattery: true, Known: true}, nil
 	}
 	m.Config.Anim.Power.WarnBelow = 20
-	m.Audio.Player = &mockPlayer{path: animFixturePath(t, fixture)}
+	mountPlayer(m, &mockPlayer{path: animFixturePath(t, fixture)})
 	return m
 }
 
@@ -139,7 +139,7 @@ func TestBatteryAnswer_LastsTheRun(t *testing.T) {
 
 	path := animFixturePath(t, animPlainFixture)
 	handleLoadTrack(m, LoadTrackMsg{Path: path})
-	handleAudioLoaded(m, AudioLoadedMsg{Player: &mockPlayer{path: path}, Path: path, Generation: m.loadGeneration})
+	deliver(m, AudioLoadedMsg{Player: &mockPlayer{path: path}, Path: path, Generation: m.loadGeneration})
 	if m.Anim.Held() {
 		t.Error("the answered warning held the next track back")
 	}
@@ -159,7 +159,7 @@ func TestAnimAuto_StandsDownOnALowBattery(t *testing.T) {
 	if m.Info.Message != "" {
 		t.Error("animation warning appeared before audio was accepted")
 	}
-	handleAudioLoaded(m, AudioLoadedMsg{Player: &mockPlayer{path: path}, Path: path, Generation: m.loadGeneration})
+	deliver(m, AudioLoadedMsg{Player: &mockPlayer{path: path}, Path: path, Generation: m.loadGeneration})
 
 	if m.Anim.Held() || m.Anim.Loading {
 		t.Error("an animation nobody asked for was held back or started")
@@ -204,7 +204,7 @@ func TestAnimAuto_StandsDownAtStartup(t *testing.T) {
 
 	path := m.pendingPath
 	m.Init()
-	handleAudioLoaded(m, AudioLoadedMsg{Player: &mockPlayer{path: path}, Path: path})
+	deliver(m, AudioLoadedMsg{Player: &mockPlayer{path: path}, Path: path, Generation: m.loadGeneration})
 
 	if m.Anim.Held() || m.Anim.Loading {
 		t.Error("an animation nobody asked for was held back or started")
