@@ -80,7 +80,7 @@ func TestRemoteWAVWaitsForCompleteDownloadAndPreservesSplitSamples(t *testing.T)
 		t.Fatal("Open did not complete after EOF")
 	}
 	samples := make([][2]float64, 2)
-	n, _ := player.streamer.Stream(samples)
+	n, _ := player.source.Stream.Stream(samples)
 	if n != 2 || samples[0][0] != 0.125 || samples[1][0] != -0.125 {
 		t.Fatalf("lost or corrupted PCM: %d frames, %v", n, samples)
 	}
@@ -123,7 +123,7 @@ func TestRemoteAudioDetectsFormatBehindScriptAndWrongExtension(t *testing.T) {
 					t.Fatalf("%s: %v", path, err)
 				}
 				samples := make([][2]float64, 8)
-				if n, _ := player.streamer.Stream(samples); n == 0 {
+				if n, _ := player.source.Stream.Stream(samples); n == 0 {
 					t.Fatal("no decoded samples")
 				}
 				if player.Duration() <= 0 {
@@ -158,10 +158,10 @@ func TestRemoteCachedFileSurvivesRequestCancellation(t *testing.T) {
 	}
 	cancel()
 	samples := make([][2]float64, 2)
-	if n, _ := player.streamer.Stream(samples); n != 2 {
+	if n, _ := player.source.Stream.Stream(samples); n != 2 {
 		t.Fatalf("complete cached audio cancelled after open: %d frames", n)
 	}
-	cacheDir := filepath.Dir(player.file.(*media.Source).File().Name())
+	cacheDir := filepath.Dir(player.source.Input.(*media.Source).File().Name())
 	if err := player.Close(); err != nil {
 		t.Fatal(err)
 	}

@@ -7,10 +7,8 @@ import (
 	"time"
 
 	"github.com/gopxl/beep/v2"
-	"github.com/gopxl/beep/v2/effects"
-	"github.com/gopxl/beep/v2/speaker"
 
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/format"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/internal/source"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 )
 
@@ -18,28 +16,17 @@ import (
 // optional synthetic (MIDI/tracker) controller behind a single mutex-guarded
 // API used by the UI.
 type Player struct {
-	effectSettings EffectsSettings
-	processor      *effectsProcessor
-	completion     *outputCompletion
-	openMu         sync.Mutex
-	openCancel     context.CancelFunc
-	mu             sync.Mutex
-	decodedSource
-	playbackStream beep.Streamer
-	output         *beep.Ctrl
-	volume         *effects.Volume
-	isPaused       bool
-	isPlaying      bool
-	linearVolume   float64
+	localOutput
+	openMu     sync.Mutex
+	openCancel context.CancelFunc
+	mu         sync.Mutex
+	source     source.Source
 }
 
 // NewPlayer creates a Player with the default format decoder and metadata reader.
 func NewPlayer() *Player {
 	return &Player{
-		isPaused:      true,
-		isPlaying:     false,
-		linearVolume:  1.0,
-		decodedSource: decodedSource{decoder: format.NewDecoder(), withMetadata: true},
+		localOutput: localOutput{isPaused: true, linearVolume: 1},
 	}
 }
 
@@ -47,14 +34,27 @@ func NewPlayer() *Player {
 func (p *Player) SetSoundfontPath(sfPath string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.sfPath = sfPath
+	p.source.SoundfontPath = sfPath
 }
 
 // SetTrackerBackend selects the tracker playback backend (auto/gotracker/openmpt).
 func (p *Player) SetTrackerBackend(backend string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.trackerBackend = backend
+	p.source.TrackerBackend = backend
+}
+
+// UnloadSoundfont releases the cached SoundFont to free memory.
+// It is safe to call at any time; the SoundFont will be reloaded
+// on the next MIDI playback if needed.
+func (p *Player) UnloadSoundfont() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.source.CachedSF != nil {
+		logger.Debug("Releasing cached SoundFont")
+		p.source.CachedSF = nil
+		p.source.CachedSFPath = ""
+	}
 }
 
 // Open loads a local audio file (or remote URL) for playback.
@@ -64,7 +64,7 @@ func (p *Player) Open(path string) error {
 
 // OpenContext loads a source and lets callers cancel remote requests and decoding.
 func (p *Player) OpenContext(ctx context.Context, path string) error {
-	return p.replaceSource(ctx, func(s *decodedSource, ctx context.Context) error { return s.openPath(ctx, path) })
+	return p.replaceSource(ctx, func(s *source.Source, ctx context.Context) error { return s.OpenPath(ctx, path) })
 }
 
 func (p *Player) cancelOpen() {
@@ -79,7 +79,7 @@ func (p *Player) cancelOpen() {
 
 // Prepare independently so an invalid replacement cannot discard a working
 // decoder. Only the playback owner selects a preferred device rate.
-func (p *Player) replaceSource(ctx context.Context, open func(*decodedSource, context.Context) error) error {
+func (p *Player) replaceSource(ctx context.Context, open func(*source.Source, context.Context) error) error {
 	p.cancelOpen()
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -88,33 +88,30 @@ func (p *Player) replaceSource(ctx context.Context, open func(*decodedSource, co
 	p.openCancel = cancel
 	p.openMu.Unlock()
 	defer p.cancelOpen()
-	next := decodedSource{
-		decoder: p.decoder, withMetadata: p.withMetadata,
-		sfPath: p.sfPath, trackerBackend: p.trackerBackend,
-		cachedSF: p.cachedSF, cachedSFPath: p.cachedSFPath,
-		synthRate: localSpeaker.sampleRate(),
+	next := source.Source{
+		WithMetadata:   true,
+		SoundfontPath:  p.source.SoundfontPath,
+		TrackerBackend: p.source.TrackerBackend,
+		CachedSF:       p.source.CachedSF,
+		CachedSFPath:   p.source.CachedSFPath,
+		SynthRate:      localSpeaker.sampleRate(),
 	}
 	err := open(&next, ctx)
 	if err == nil {
 		err = ctx.Err()
 	}
 	if err != nil {
-		_ = next.close()
+		_ = next.Close()
 		return err
 	}
 	_ = p.closeStreamer()
-	p.decodedSource = next
+	p.source = next
 	return nil
 }
 
 func (p *Player) closeStreamer() error {
-	p.detachOutput()
-	p.playbackStream = nil
-	p.volume = nil
-	p.processor = nil
-	p.isPaused = true
-	p.path = ""
-	return p.close()
+	p.clearOutput()
+	return p.source.Close()
 }
 
 // Play starts or resumes playback.
@@ -122,25 +119,29 @@ func (p *Player) Play() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	if p.streamer == nil && !p.isSynthActive() {
+	return p.playLocked()
+}
+
+func (p *Player) playLocked() error {
+	if p.source.Stream == nil && !p.source.IsSynth() {
 		return fmt.Errorf("player not initialized")
 	}
-	if err := localSpeaker.start(p.sourceRate()); err != nil {
+	if err := localSpeaker.start(p.source.Rate()); err != nil {
 		return fmt.Errorf("speaker init failed: %w", err)
 	}
 	if p.output != nil {
-		speaker.Lock()
+		localSpeaker.lock()
 	}
-	source, err := p.startPCM()
+	source, err := p.source.Start()
 	if p.output != nil {
-		speaker.Unlock()
+		localSpeaker.unlock()
 	}
 	if err != nil {
 		return err
 	}
 
 	logger.Debug("Audio play/resume")
-	p.attachOutput(p.streamForOutput(source), false)
+	p.attachOutput(source, false)
 	p.isPlaying = true
 	p.isPaused = false
 	return nil
@@ -151,15 +152,19 @@ func (p *Player) Pause() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
+	p.pauseLocked()
+}
+
+func (p *Player) pauseLocked() {
 	if p.output == nil {
 		return
 	}
-	speaker.Lock()
-	if p.isSynthActive() {
-		p.synthCtrl.Pause()
+	localSpeaker.lock()
+	if p.source.IsSynth() {
+		p.source.Synth.Pause()
 	}
 	p.output.Paused = true
-	speaker.Unlock()
+	localSpeaker.unlock()
 	p.isPaused = true
 }
 
@@ -170,9 +175,9 @@ func (p *Player) Resume() {
 	if p.output == nil {
 		return
 	}
-	speaker.Lock()
-	defer speaker.Unlock()
-	if _, err := p.startPCM(); err != nil {
+	localSpeaker.lock()
+	defer localSpeaker.unlock()
+	if _, err := p.source.Start(); err != nil {
 		return
 	}
 	p.output.Paused = false
@@ -185,9 +190,9 @@ func (p *Player) Stop() {
 	defer p.mu.Unlock()
 
 	p.detachOutput()
-	if p.isSynthActive() {
+	if p.source.IsSynth() {
 		logger.Debug("Synth stop")
-		p.synthCtrl.Stop()
+		p.source.Synth.Stop()
 		p.playbackStream = nil
 		p.isPlaying = false
 		p.isPaused = true
@@ -201,18 +206,12 @@ func (p *Player) Stop() {
 
 // Toggle switches between playing and paused.
 func (p *Player) Toggle() {
-	if p.isSynthActive() {
-		if p.isPaused || !p.isPlaying {
-			_ = p.Play()
-		} else {
-			p.Pause()
-		}
-		return
-	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	if p.isPaused || !p.isPlaying {
-		_ = p.Play()
+		_ = p.playLocked()
 	} else {
-		p.Pause()
+		p.pauseLocked()
 	}
 }
 
@@ -221,29 +220,29 @@ func (p *Player) Seek(position time.Duration) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	if p.isSynthActive() {
+	if p.source.IsSynth() {
 		logger.Debug("Synth seek", "position", position)
 		wasAttached := p.output != nil
 		wasPlaying := p.detachOutput()
-		err := p.synthCtrl.Seek(position)
+		err := p.source.Synth.Seek(position)
 		p.playbackStream = nil
 		if wasAttached {
-			p.attachOutput(p.streamForOutput(p.synthCtrl.Streamer()), !wasPlaying)
+			p.attachOutput(p.source.Synth.Streamer(), !wasPlaying)
 			p.isPlaying = true
 			p.isPaused = !wasPlaying
 		}
 		return err
 	}
 
-	if p.streamer == nil || p.path == "" {
+	if p.source.Stream == nil || p.source.Name == "" {
 		return nil
 	}
 
-	targetSamples := int(position.Seconds() * float64(p.format.SampleRate))
+	targetSamples := int(position.Seconds() * float64(p.source.Spec.SampleRate))
 	if targetSamples < 0 {
 		targetSamples = 0
 	}
-	totalSamples := p.streamer.Len()
+	totalSamples := p.source.Stream.Len()
 	if targetSamples > totalSamples {
 		targetSamples = totalSamples
 	}
@@ -251,9 +250,9 @@ func (p *Player) Seek(position time.Duration) error {
 	wasAttached := p.output != nil
 	wasPlaying := p.detachOutput()
 
-	if err := p.streamer.Seek(targetSamples); err != nil {
+	if err := p.source.Stream.Seek(targetSamples); err != nil {
 		if wasAttached {
-			p.attachOutput(p.streamForOutput(p.streamer), !wasPlaying)
+			p.attachOutput(p.source.Stream, !wasPlaying)
 			p.isPlaying = true
 			p.isPaused = !wasPlaying
 		}
@@ -265,7 +264,7 @@ func (p *Player) Seek(position time.Duration) error {
 	p.playbackStream = nil
 
 	if wasAttached {
-		p.attachOutput(p.streamForOutput(p.streamer), !wasPlaying)
+		p.attachOutput(p.source.Stream, !wasPlaying)
 	}
 	p.isPlaying = wasAttached
 	p.isPaused = !wasPlaying
@@ -277,8 +276,8 @@ func (p *Player) Seek(position time.Duration) error {
 func (p *Player) IsPlaying() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.isSynthActive() {
-		if state, ok := p.synthCtrl.(interface{ IsPlaying() bool }); ok {
+	if p.source.IsSynth() {
+		if state, ok := p.source.Synth.(interface{ IsPlaying() bool }); ok {
 			return state.IsPlaying()
 		}
 	}
@@ -289,26 +288,31 @@ func (p *Player) IsPlaying() bool {
 func (p *Player) Duration() time.Duration {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.isSynthActive() {
-		return p.synthCtrl.Duration()
+	if p.source.IsSynth() {
+		return p.source.Synth.Duration()
 	}
-	if p.streamer == nil {
+	if p.source.Stream == nil {
 		return 0
 	}
-	return p.format.SampleRate.D(p.streamer.Len())
+	return p.source.Spec.SampleRate.D(p.source.Stream.Len())
 }
 
 // Position returns the current playback position.
 func (p *Player) Position() time.Duration {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.isSynthActive() {
-		return p.synthCtrl.Position()
+	if p.source.IsSynth() {
+		return p.source.Synth.Position()
 	}
-	if p.streamer == nil {
+	if p.source.Stream == nil {
 		return 0
 	}
-	return p.format.SampleRate.D(p.streamer.Position())
+	// Some codecs update position directly in the mixer callback.
+	if p.output != nil {
+		localSpeaker.lock()
+		defer localSpeaker.unlock()
+	}
+	return p.source.Spec.SampleRate.D(p.source.Stream.Position())
 }
 
 // Close releases the current track and cleans up resources.
@@ -325,8 +329,8 @@ func (p *Player) Close() error {
 func (p *Player) Format() beep.Format {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.isSynthActive() {
-		return p.synthCtrl.Streamer().Format()
+	if p.source.IsSynth() {
+		return p.source.Synth.Streamer().Format()
 	}
-	return p.format
+	return p.source.Spec
 }

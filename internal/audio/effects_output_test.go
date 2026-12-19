@@ -8,7 +8,6 @@ import (
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/synth"
 	"github.com/gopxl/beep/v2"
-	"github.com/gopxl/beep/v2/speaker"
 )
 
 func TestEffectsPlayerCommonOutputAppliesMasterVolumeOnce(t *testing.T) {
@@ -18,8 +17,8 @@ func TestEffectsPlayerCommonOutputAppliesMasterVolumeOnce(t *testing.T) {
 			p, _ := outputPlayer(t)
 			input := .125
 			if synthetic {
-				p.synthCtrl = &outputSynth{paused: true}
-				p.synthActive = true
+				p.source.Synth = &outputSynth{paused: true}
+
 				input = .25
 			}
 			if err := p.SetEffects(EffectsSettings{PreampDB: -6.020599913279624}); err != nil {
@@ -83,7 +82,7 @@ func TestEffectsPlayerSeekClearsFilterHistory(t *testing.T) {
 	outputMixer(t)
 	p := NewPlayer()
 	source := &seekImpulse{fakeStream: fakeStream{total: 44100}, impulse: true}
-	p.setupStreamer(source, beep.Format{SampleRate: 44100, NumChannels: 2, Precision: 2}, nopCloser{}, "impulse.wav")
+	p.source.SetStream(source, beep.Format{SampleRate: 44100, NumChannels: 2, Precision: 2}, nopCloser{}, "impulse.wav")
 	defer func() { _ = p.Close() }()
 	if err := p.SetEffects(EffectsSettings{Gains: [5]float64{12}}); err != nil {
 		t.Fatal(err)
@@ -133,9 +132,9 @@ func TestEffectsControlUpdatesRaceWithSpeakerPull(t *testing.T) {
 		defer wg.Done()
 		var out [64][2]float64
 		for range 200 {
-			speaker.Lock()
+			localSpeaker.lock()
 			output.Stream(out[:])
-			speaker.Unlock()
+			localSpeaker.unlock()
 		}
 	}()
 	for i := range 200 {
@@ -155,8 +154,8 @@ func TestEffectsRealTrackerUsesSamePCMChainAndSingleMasterGain(t *testing.T) {
 			t.Fatal(err)
 		}
 		player := NewPlayer()
-		player.synthActive = true
-		player.synthCtrl = ctrl
+
+		player.source.Synth = ctrl
 		if err = player.SetEffects(cfg); err != nil {
 			t.Fatal(err)
 		}
@@ -192,7 +191,7 @@ func TestEffectsPlayerPanEndpointKeepsAudibleRightChannelAndTransport(t *testing
 	mixer := outputMixer(t)
 	p := NewPlayer()
 	source := &panStereoStream{fakeStream: fakeStream{total: 44100 * 20}}
-	p.setupStreamer(source, beep.Format{SampleRate: 44100, NumChannels: 2, Precision: 2}, nopCloser{}, "anti-phase.wav")
+	p.source.SetStream(source, beep.Format{SampleRate: 44100, NumChannels: 2, Precision: 2}, nopCloser{}, "anti-phase.wav")
 	t.Cleanup(func() { _ = p.Close() })
 	if err := p.Play(); err != nil {
 		t.Fatal(err)

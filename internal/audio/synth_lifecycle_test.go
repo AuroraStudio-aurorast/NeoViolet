@@ -28,8 +28,8 @@ func (s *lifecycleSynth) Streamer() synth.Streamer { return nil }
 func TestSynthIsPlayingTracksBackend(t *testing.T) {
 	s := &lifecycleSynth{}
 	p := NewPlayer()
-	p.synthCtrl = s
-	p.synthActive = true
+	p.source.Synth = s
+
 	p.isPlaying = true
 	p.isPaused = false
 	if p.IsPlaying() {
@@ -44,8 +44,8 @@ func TestSynthIsPlayingTracksBackend(t *testing.T) {
 func TestPlaybackEndTracksFinishedSynth(t *testing.T) {
 	s := &lifecycleSynth{finished: true}
 	p := NewPlayer()
-	p.synthCtrl = s
-	p.synthActive = true
+	p.source.Synth = s
+
 	ended, err := p.PlaybackEnd()
 	if !ended || err != nil {
 		t.Fatalf("finished synth not reported: ended=%v err=%v", ended, err)

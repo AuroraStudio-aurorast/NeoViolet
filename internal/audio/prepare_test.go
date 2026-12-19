@@ -60,7 +60,7 @@ func TestPrepareWithoutSpeaker(t *testing.T) {
 				t.Fatalf("Play with unavailable device: %v", err)
 			}
 			// A failed local output must leave the source usable for another consumer.
-			source, err := p.startPCM()
+			source, err := p.source.Start()
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -76,22 +76,6 @@ func TestPrepareWithoutSpeaker(t *testing.T) {
 	}
 }
 
-func TestPCMReadPreservesTerminalError(t *testing.T) {
-	want := errors.New("decoder stopped")
-	src := &effectSource{err: want}
-	r := PCMReader{source: src, pull: func(dst [][2]float64) (int, bool) {
-		dst[0] = [2]float64{.25, .5}
-		return 1, false
-	}}
-	var dst [2][2]float64
-	if n, err := r.ReadFrames(t.Context(), dst[:]); n != 1 || err != nil || dst[0] != [2]float64{.25, .5} {
-		t.Fatalf("last block = %d, %v, %v", n, err, dst)
-	}
-	if n, err := r.ReadFrames(t.Context(), dst[:]); n != 0 || !errors.Is(err, want) {
-		t.Fatalf("terminal error = %d, %v", n, err)
-	}
-}
-
 func TestPCMIndependentOfSpeaker(t *testing.T) {
 	outputMixer(t)
 	if err := localSpeaker.start(48000); err != nil {
@@ -102,6 +86,9 @@ func TestPCMIndependentOfSpeaker(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = r.Close() }()
+	if _, ok := r.Seeker(); ok {
+		t.Fatal("asynchronous synthesis advertised frame seeking")
+	}
 	if r.SampleRate() != 44100 {
 		t.Fatalf("offline rate changed with device: %d", r.SampleRate())
 	}
@@ -121,7 +108,7 @@ func TestFailedPreparationPreservesOpenSource(t *testing.T) {
 		t.Fatal("failed replacement discarded the active source")
 	}
 	var frames [2][2]float64
-	if n, _ := p.streamer.Stream(frames[:]); n != 2 || frames[0][0] != .125 {
+	if n, _ := p.source.Stream.Stream(frames[:]); n != 2 || frames[0][0] != .125 {
 		t.Fatal("original decoder no longer usable")
 	}
 }

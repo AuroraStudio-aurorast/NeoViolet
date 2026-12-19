@@ -98,7 +98,7 @@ func newFakePlayer(totalSamples int) (*Player, *fakeStream) {
 	p := NewPlayer()
 	f := &fakeStream{total: totalSamples, rate: beep.SampleRate(44100)}
 	fm := beep.Format{SampleRate: 44100, NumChannels: 2, Precision: 2}
-	p.setupStreamer(f, fm, nopCloser{}, "fake.wav")
+	p.source.SetStream(f, fm, nopCloser{}, "fake.wav")
 	return p, f
 }
 
@@ -133,11 +133,11 @@ func TestPlayerSetters(t *testing.T) {
 	p := NewPlayer()
 	p.SetSoundfontPath("/tmp/x.sf2")
 	p.SetTrackerBackend("gotracker")
-	if p.sfPath != "/tmp/x.sf2" {
-		t.Errorf("sfPath = %q", p.sfPath)
+	if p.source.SoundfontPath != "/tmp/x.sf2" {
+		t.Errorf("sfPath = %q", p.source.SoundfontPath)
 	}
-	if p.trackerBackend != "gotracker" {
-		t.Errorf("trackerBackend = %q", p.trackerBackend)
+	if p.source.TrackerBackend != "gotracker" {
+		t.Errorf("trackerBackend = %q", p.source.TrackerBackend)
 	}
 }
 
@@ -188,7 +188,7 @@ func TestSeekKeepsResampler(t *testing.T) {
 	}
 	p := NewPlayer()
 	f := &fakeStream{total: 48000 * 10, rate: 48000}
-	p.setupStreamer(f, beep.Format{SampleRate: 48000, NumChannels: 2, Precision: 2}, nopCloser{}, "fake.wav")
+	p.source.SetStream(f, beep.Format{SampleRate: 48000, NumChannels: 2, Precision: 2}, nopCloser{}, "fake.wav")
 	defer func() { _ = p.Close() }()
 	if err := p.Play(); err != nil {
 		t.Fatal(err)

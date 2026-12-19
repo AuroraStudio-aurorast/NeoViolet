@@ -4,7 +4,6 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 
 	"github.com/gopxl/beep/v2"
-	"github.com/gopxl/beep/v2/speaker"
 )
 
 // EffectsSettings is the shared preset consumed by the local DSP.
@@ -20,12 +19,12 @@ func (p *Player) SetEffects(settings EffectsSettings) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	preset := prepareEffects(settings, p.effectsSampleRateLocked())
-	speaker.Lock()
+	localSpeaker.lock()
 	p.effectSettings = settings
 	if p.processor != nil {
 		p.processor.desired = preset
 	}
-	speaker.Unlock()
+	localSpeaker.unlock()
 	return nil
 }
 
@@ -43,13 +42,13 @@ func (p *Player) EffectsSampleRate() int {
 	return int(p.effectsSampleRateLocked())
 }
 func (p *Player) effectsSampleRateLocked() beep.SampleRate {
-	if p.streamer == nil && !p.isSynthActive() {
+	if p.source.Stream == nil && !p.source.IsSynth() {
 		return 44100
 	}
 	if rate := localSpeaker.sampleRate(); rate > 0 {
 		return rate
 	}
-	if rate := p.sourceRate(); rate > 0 {
+	if rate := p.source.Rate(); rate > 0 {
 		return rate
 	}
 	return 44100

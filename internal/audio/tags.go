@@ -10,42 +10,42 @@ import (
 func (p *Player) Path() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return audiourl.Redact(p.path)
+	return audiourl.Redact(p.source.Name)
 }
 
 // Title returns the track title of the currently loaded audio source.
 func (p *Player) Title() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.isSynthActive() {
-		return p.synthCtrl.Title()
+	if p.source.IsSynth() {
+		return p.source.Synth.Title()
 	}
-	return p.title
+	return p.source.Tags.Title
 }
 
 // Artist returns the artist name of the currently loaded audio source.
 func (p *Player) Artist() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.isSynthActive() {
-		return p.synthCtrl.Artist()
+	if p.source.IsSynth() {
+		return p.source.Synth.Artist()
 	}
-	return p.artist
+	return p.source.Tags.Artist
 }
 
 // Album returns the album name of the currently loaded audio source.
 func (p *Player) Album() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.album
+	return p.source.Tags.Album
 }
 
 // CoverImage returns the embedded cover art of the loaded audio source, if any.
 func (p *Player) CoverImage() image.Image {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.isSynthActive() {
-		return p.synthCtrl.CoverImage()
+	if p.source.IsSynth() {
+		return p.source.Synth.CoverImage()
 	}
-	return p.coverImage
+	return p.source.Tags.Artwork
 }

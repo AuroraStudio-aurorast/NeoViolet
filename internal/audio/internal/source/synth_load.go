@@ -1,4 +1,4 @@
-package audio
+package source
 
 import (
 	"fmt"
@@ -12,19 +12,6 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/synth"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 )
-
-// UnloadSoundfont releases the cached SoundFont to free memory.
-// It is safe to call at any time; the SoundFont will be reloaded
-// on the next MIDI playback if needed.
-func (p *Player) UnloadSoundfont() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.cachedSF != nil {
-		logger.Debug("Releasing cached SoundFont")
-		p.cachedSF = nil
-		p.cachedSFPath = ""
-	}
-}
 
 // gotrackerSupports reports whether the built-in tracker engine may be handed
 // this file; a nil error means it may. The engine decodes MOD/XM/IT/S3M only,
@@ -44,10 +31,10 @@ func gotrackerSupports(path string) error {
 
 const defaultSynthRate = 44100
 
-func (p *decodedSource) openSynthetic(path, ext string) error {
+func (p *Source) openSynthetic(path, ext string) error {
 	logger.Info("Opening synthetic", "path", path, "ext", ext)
 
-	sr := p.synthRate
+	sr := p.SynthRate
 	if sr == 0 {
 		sr = defaultSynthRate
 	}
@@ -60,45 +47,43 @@ func (p *decodedSource) openSynthetic(path, ext string) error {
 		// formats like MPTM) route through openTrackerSynth — it tries
 		// OpenMPT first, then falls back to gotracker.
 		// Release the SoundFont cache — it is only needed for MIDI playback.
-		p.cachedSF = nil
-		p.cachedSFPath = ""
+		p.CachedSF = nil
+		p.CachedSFPath = ""
 		return p.openTrackerSynth(path, ext, sr)
 	}
 }
 
-func (p *decodedSource) openMIDISynth(path string, sr beep.SampleRate) error {
-	if p.sfPath == "" {
+func (p *Source) openMIDISynth(path string, sr beep.SampleRate) error {
+	if p.SoundfontPath == "" {
 		return fmt.Errorf("soundfont_path not configured for MIDI playback")
 	}
 
 	var cachedSF *soundfont.SoundFont
-	if p.cachedSF != nil && p.cachedSFPath == p.sfPath {
-		cachedSF = p.cachedSF
+	if p.CachedSF != nil && p.CachedSFPath == p.SoundfontPath {
+		cachedSF = p.CachedSF
 	}
 
-	mp, sf, err := synth.NewMidiPlayer(path, p.sfPath, cachedSF, sr)
+	mp, sf, err := synth.NewMidiPlayer(path, p.SoundfontPath, cachedSF, sr)
 	if err != nil {
 		return err
 	}
-	p.cachedSF = sf
-	p.cachedSFPath = p.sfPath
+	p.CachedSF = sf
+	p.CachedSFPath = p.SoundfontPath
 
 	mp.SetTitle(filepath.Base(path))
 	mp.SetArtist("MIDI")
 	mp.SetVolume(1)
 
-	p.synthCtrl = mp
-	p.synthActive = true
-	p.path = path
+	p.Synth = mp
 
 	return nil
 }
 
-func (p *decodedSource) openTrackerSynth(path, ext string, sr beep.SampleRate) error {
+func (p *Source) openTrackerSynth(path, ext string, sr beep.SampleRate) error {
 	var ctrl synth.Controller
 	var err error
 
-	backend := p.trackerBackend
+	backend := p.TrackerBackend
 	if backend == "" {
 		backend = "auto"
 	}
@@ -127,9 +112,7 @@ func (p *decodedSource) openTrackerSynth(path, ext string, sr beep.SampleRate) e
 
 	ctrl.SetVolume(1)
 
-	p.synthCtrl = ctrl
-	p.synthActive = true
-	p.path = path
+	p.Synth = ctrl
 
 	return nil
 }

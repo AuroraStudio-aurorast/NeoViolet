@@ -4,7 +4,6 @@ import (
 	"sync/atomic"
 
 	"github.com/gopxl/beep/v2"
-	"github.com/gopxl/beep/v2/speaker"
 )
 
 // outputCompletion is written only by the speaker callback. Observing EOF does
@@ -31,13 +30,13 @@ func (s *outputCompletion) Err() error { return s.source.Err() }
 func (p *Player) PlaybackEnd() (bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.isSynthActive() {
-		if state, ok := p.synthCtrl.(interface{ Finished() bool }); ok && state.Finished() {
+	if p.source.IsSynth() {
+		if state, ok := p.source.Synth.(interface{ Finished() bool }); ok && state.Finished() {
 			return true, nil
 		}
 	}
-	speaker.Lock()
-	defer speaker.Unlock()
+	localSpeaker.lock()
+	defer localSpeaker.unlock()
 	if p.completion == nil || !p.completion.ended.Load() {
 		return false, nil
 	}
@@ -48,6 +47,6 @@ func (p *Player) PlaybackEnd() (bool, error) {
 func (p *Player) RewindMayBlock() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	stream, ok := p.streamer.(interface{ RewindMayBlock() bool })
+	stream, ok := p.source.Stream.(interface{ RewindMayBlock() bool })
 	return ok && stream.RewindMayBlock()
 }

@@ -136,12 +136,8 @@ func TestOpenTrackerFallbackHelper(t *testing.T) {
 	}
 
 	p := NewPlayer()
-	defer func() {
-		if p.synthCtrl != nil {
-			_ = p.synthCtrl.Close()
-		}
-	}()
-	if err := p.openTrackerSynth(fallbackFixture, ".mod", 44100); err != nil {
+	defer func() { _ = p.Close() }()
+	if err := p.Open(fallbackFixture); err != nil {
 		t.Fatalf("openTrackerSynth(%q) = %v, want nil: the gotracker fallback must take over without libopenmpt",
 			fallbackFixture, err)
 	}

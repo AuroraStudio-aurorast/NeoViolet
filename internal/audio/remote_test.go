@@ -30,7 +30,7 @@ func TestRemoteSourceRecognizesHTTPSSchemesCaseInsensitively(t *testing.T) {
 
 func TestPlayerPathRedactsRemoteCredentialsQueryAndFragment(t *testing.T) {
 	p := NewPlayer()
-	p.path = "https://user:password@audio.example.test/music/track.mp3?token=signed-value#chapter"
+	p.source.Name = "https://user:password@audio.example.test/music/track.mp3?token=signed-value#chapter"
 	if got, want := p.Path(), "https://audio.example.test/music/track.mp3"; got != want {
 		t.Fatalf("Path() = %q, want redacted URL %q", got, want)
 	}
@@ -38,8 +38,8 @@ func TestPlayerPathRedactsRemoteCredentialsQueryAndFragment(t *testing.T) {
 
 func TestPlayerPathPreservesLocalFilePaths(t *testing.T) {
 	p := NewPlayer()
-	p.path = "/music/track.mp3"
-	if got, want := p.Path(), p.path; got != want {
+	p.source.Name = "/music/track.mp3"
+	if got, want := p.Path(), p.source.Name; got != want {
 		t.Fatalf("Path() = %q, want %q", got, want)
 	}
 }
