@@ -71,6 +71,7 @@ func (s *outputSynth) Stream(samples [][2]float64) (int, bool) {
 }
 
 func TestPlayerSynthPlayFailure(t *testing.T) {
+	outputMixer(t)
 	want := errors.New("synth start failed")
 	p := NewPlayer()
 	p.synthActive = true
@@ -88,9 +89,9 @@ func TestPlayerSynthPlayFailure(t *testing.T) {
 func outputMixer(t *testing.T) *beep.Mixer {
 	t.Helper()
 	mixer := &beep.Mixer{}
-	prev := playToSpeaker
-	playToSpeaker = mixer.Add
-	t.Cleanup(func() { playToSpeaker = prev })
+	prev := localSpeaker
+	localSpeaker = &speakerDevice{init: func(beep.SampleRate, int) error { return nil }, play: mixer.Add}
+	t.Cleanup(func() { localSpeaker = prev })
 	return mixer
 }
 

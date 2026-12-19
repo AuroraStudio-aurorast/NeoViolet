@@ -160,11 +160,6 @@ func (p *Player) openURL(ctx context.Context, urlStr string) error {
 		return err
 	}
 
-	if err := ensureSpeakerInit(format.SampleRate); err != nil {
-		_ = streamer.Close()
-		return fmt.Errorf("speaker init failed: %w", err)
-	}
-
 	if err := ctx.Err(); err != nil {
 		_ = streamer.Close()
 		return err

@@ -14,14 +14,11 @@ import (
 // larger module keeps Duration unknown rather than blocking the library.
 const trackerProbeLimit = 64 << 20
 
-// trackerProbeRate is the rate the probe measures a module at. Playback picks
-// the speaker's rate, which is the same on the machines this app targets; the
-// sample count is rate-independent, so only the final division depends on it.
+// Probe at the default synthesis rate without depending on an output device.
 const trackerProbeRate = 44100
 
 // The two engines are variables so the fallback can be tested without a machine
-// that happens to be missing libopenmpt. They mirror playToSpeaker in
-// internal/audio: one level of indirection, nothing more.
+// that happens to be missing libopenmpt.
 var (
 	openmptDuration   = synth.OpenmptDuration
 	gotrackerDuration = synth.GotrackerDuration

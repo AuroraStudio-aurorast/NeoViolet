@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sync"
 	"time"
 
@@ -22,20 +21,6 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 )
 
-var initSpeakerOnce sync.Once
-var initSpeakerErr error
-var speakerSampleRate beep.SampleRate
-
-func ensureSpeakerInit(sampleRate beep.SampleRate) error {
-	initSpeakerOnce.Do(func() {
-		initSpeakerErr = speaker.Init(sampleRate, speakerBufferFrames(runtime.GOOS, sampleRate))
-		if initSpeakerErr == nil {
-			speakerSampleRate = sampleRate
-		}
-	})
-	return initSpeakerErr
-}
-
 // Player is the audio playback engine. It wraps a beep stream plus an
 // optional synthetic (MIDI/tracker) controller behind a single mutex-guarded
 // API used by the UI.
@@ -47,7 +32,7 @@ type Player struct {
 	remoteCancel   context.CancelFunc
 	mu             sync.Mutex
 	streamer       beep.StreamSeekCloser
-	ctrl           *beep.Ctrl
+	playbackStream beep.Streamer
 	output         *beep.Ctrl
 	volume         *effects.Volume
 	format         beep.Format
@@ -93,7 +78,7 @@ func (p *Player) isSynthActive() bool {
 	return p.synthActive && p.synthCtrl != nil
 }
 
-// setupStreamer sets the common streamer, ctrl, volume fields after opening audio.
+// setupStreamer records the decoded source without preparing speaker output.
 // Must be called with p.mu held (the caller's Open/OpenReader/openURL holds it).
 func (p *Player) setupStreamer(streamer beep.StreamSeekCloser, f beep.Format, file io.Closer, path string) {
 	p.streamer = streamer
@@ -103,28 +88,6 @@ func (p *Player) setupStreamer(streamer beep.StreamSeekCloser, f beep.Format, fi
 	p.isPlaying = false
 	p.path = path
 	p.synthActive = false
-
-	p.buildChain(true)
-}
-
-// buildChain builds the playback chain around p.streamer — resampled when the
-// speaker runs at another rate, then volume control — and stores it in
-// p.ctrl/p.volume. Opening a track and seeking both go through here so the two
-// paths cannot drift apart. A fresh chain is deliberate: a seek must not keep
-// the resampler's buffered samples from before the jump. Caller must hold p.mu.
-func (p *Player) buildChain(paused bool) {
-	p.ctrl = &beep.Ctrl{
-		Streamer: resampleIfNeeded(p.streamer, p.format),
-		Paused:   paused,
-	}
-
-	p.volume = &effects.Volume{
-		Streamer: p.ctrl,
-		Base:     2,
-		Silent:   false,
-	}
-
-	p.applyLinearVolumeLocked()
 }
 
 // SetSoundfontPath configures the SoundFont path used for MIDI playback.
@@ -190,13 +153,6 @@ func (p *Player) OpenContext(ctx context.Context, path string) error {
 		return err
 	}
 
-	if err := ensureSpeakerInit(format.SampleRate); err != nil {
-		_ = streamer.Close()
-		_ = file.Close()
-		return fmt.Errorf("speaker init failed: %w", err)
-	}
-
-	// Resampling happens inside the playback chain; see resampleIfNeeded.
 	logger.Info("Audio file opened", "path", path, "format", format.SampleRate)
 
 	p.setupStreamer(streamer, format, file, path)
@@ -226,7 +182,7 @@ func (p *Player) closeStreamer() error {
 		_ = p.file.Close()
 		p.file = nil
 	}
-	p.ctrl = nil
+	p.playbackStream = nil
 	p.volume = nil
 	p.processor = nil
 	return err
@@ -237,45 +193,28 @@ func (p *Player) Play() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	if p.isSynthActive() {
-		logger.Debug("Synth play")
-		return p.playSynthetic()
-	}
-
-	if p.streamer == nil || p.volume == nil {
+	if p.streamer == nil && !p.isSynthActive() {
 		return fmt.Errorf("player not initialized")
 	}
-
-	speaker.Lock()
-	p.ctrl.Paused = false
-	speaker.Unlock()
+	if err := localSpeaker.start(p.sourceRate()); err != nil {
+		return fmt.Errorf("speaker init failed: %w", err)
+	}
+	if p.output != nil {
+		speaker.Lock()
+	}
+	source, err := p.startPCM()
+	if p.output != nil {
+		speaker.Unlock()
+	}
+	if err != nil {
+		return err
+	}
 
 	logger.Debug("Audio play/resume")
-	p.attachOutput(p.ctrl, false)
+	p.attachOutput(p.streamForOutput(source), false)
 	p.isPlaying = true
 	p.isPaused = false
 	return nil
-}
-
-// resampleIfNeeded wraps the streamer with beep.ResampleRatio when the
-// source sample rate differs from the speaker's hardware sample rate.
-// The beep speaker is initialized once (at the first song's rate) and
-// cannot be re-initialized; without resampling, a rate mismatch causes
-// incorrect pitch and playback speed.
-//
-// The original streamer (p.streamer) is kept as-is for seeking; the
-// resampled wrapper is used only in the Ctrl → Volume playback chain.
-func resampleIfNeeded(s beep.Streamer, f beep.Format) beep.Streamer {
-	if speakerSampleRate == 0 || f.SampleRate == speakerSampleRate {
-		return s
-	}
-	ratio := float64(f.SampleRate) / float64(speakerSampleRate)
-	logger.Info("Resampling audio",
-		"from", f.SampleRate,
-		"to", speakerSampleRate,
-		"ratio", ratio,
-	)
-	return beep.ResampleRatio(4, ratio, s)
 }
 
 // Pause pauses playback.
@@ -283,27 +222,14 @@ func (p *Player) Pause() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	if p.isSynthActive() {
-		logger.Debug("Synth pause")
-		speaker.Lock()
-		p.synthCtrl.Pause()
-		if p.output != nil {
-			p.output.Paused = true
-		}
-		speaker.Unlock()
-		p.isPaused = true
+	if p.output == nil {
 		return
 	}
-
-	if p.ctrl == nil {
-		return
-	}
-	logger.Debug("Audio pause")
 	speaker.Lock()
-	p.ctrl.Paused = true
-	if p.output != nil {
-		p.output.Paused = true
+	if p.isSynthActive() {
+		p.synthCtrl.Pause()
 	}
+	p.output.Paused = true
 	speaker.Unlock()
 	p.isPaused = true
 }
@@ -312,23 +238,15 @@ func (p *Player) Pause() {
 func (p *Player) Resume() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-
-	if p.isSynthActive() {
-		logger.Debug("Synth resume")
-		_ = p.playSynthetic()
+	if p.output == nil {
 		return
 	}
-
-	if p.ctrl == nil {
-		return
-	}
-	logger.Debug("Audio resume")
 	speaker.Lock()
-	p.ctrl.Paused = false
-	if p.output != nil {
-		p.output.Paused = false
+	defer speaker.Unlock()
+	if _, err := p.startPCM(); err != nil {
+		return
 	}
-	speaker.Unlock()
+	p.output.Paused = false
 	p.isPaused = false
 }
 
@@ -341,6 +259,7 @@ func (p *Player) Stop() {
 	if p.isSynthActive() {
 		logger.Debug("Synth stop")
 		p.synthCtrl.Stop()
+		p.playbackStream = nil
 		p.isPlaying = false
 		p.isPaused = true
 		return
@@ -378,8 +297,9 @@ func (p *Player) Seek(position time.Duration) error {
 		wasAttached := p.output != nil
 		wasPlaying := p.detachOutput()
 		err := p.synthCtrl.Seek(position)
+		p.playbackStream = nil
 		if wasAttached {
-			p.attachOutput(p.synthCtrl.Streamer(), !wasPlaying)
+			p.attachOutput(p.streamForOutput(p.synthCtrl.Streamer()), !wasPlaying)
 			p.isPlaying = true
 			p.isPaused = !wasPlaying
 		}
@@ -404,7 +324,7 @@ func (p *Player) Seek(position time.Duration) error {
 
 	if err := p.streamer.Seek(targetSamples); err != nil {
 		if wasAttached {
-			p.attachOutput(p.ctrl, !wasPlaying)
+			p.attachOutput(p.streamForOutput(p.streamer), !wasPlaying)
 			p.isPlaying = true
 			p.isPaused = !wasPlaying
 		}
@@ -413,10 +333,10 @@ func (p *Player) Seek(position time.Duration) error {
 
 	// Rebuild the chain so the resampler starts at the new position instead of
 	// replaying the samples it buffered before the seek.
-	p.buildChain(!wasPlaying)
+	p.playbackStream = nil
 
 	if wasAttached {
-		p.attachOutput(p.ctrl, !wasPlaying)
+		p.attachOutput(p.streamForOutput(p.streamer), !wasPlaying)
 	}
 	p.isPlaying = wasAttached
 	p.isPaused = !wasPlaying

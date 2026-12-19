@@ -48,12 +48,11 @@ func TestPlayerCompletionFollowsMixerDrain(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mixer := outputMixer(t)
-			previousRate := speakerSampleRate
-			speakerSampleRate = 44100
 			if tc.resampled {
-				speakerSampleRate = 48000
+				if err := localSpeaker.start(48000); err != nil {
+					t.Fatal(err)
+				}
 			}
-			t.Cleanup(func() { speakerSampleRate = previousRate })
 			p := completionWAVPlayer(t, tc.frames)
 			if err := p.Play(); err != nil {
 				t.Fatal(err)

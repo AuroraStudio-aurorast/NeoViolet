@@ -7,7 +7,6 @@ import (
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/soundfont"
 	"github.com/gopxl/beep/v2"
-	"github.com/gopxl/beep/v2/speaker"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/synth"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
@@ -91,17 +90,19 @@ func gotrackerSupports(path string) error {
 	return fmt.Errorf("%s needs libopenmpt: the built-in tracker engine decodes MOD, XM, IT and S3M only", strings.ToUpper(ext))
 }
 
+const defaultSynthRate = 44100
+
 func (p *Player) openSynthetic(path, ext string) error {
 	logger.Info("Opening synthetic", "path", path, "ext", ext)
 
 	_ = p.closeStreamer()
 
-	if err := ensureSpeakerInit(44100); err != nil {
-		return fmt.Errorf("speaker init: %w", err)
+	// Use the existing output rate when available. A different first track
+	// may still start later, so playback checks the actual rate again.
+	sr := localSpeaker.sampleRate()
+	if sr == 0 {
+		sr = defaultSynthRate
 	}
-	// Wait for sync.Once before reading the rate: another player may still be
-	// initializing the speaker while this candidate is being prepared.
-	sr := speakerSampleRate
 
 	switch ext {
 	case ".mid", ".midi":
@@ -186,23 +187,5 @@ func (p *Player) openTrackerSynth(path, ext string, sr beep.SampleRate) error {
 	p.isPaused = true
 	p.isPlaying = false
 
-	return nil
-}
-
-func (p *Player) playSynthetic() error {
-	if p.synthCtrl == nil {
-		return fmt.Errorf("no synth controller")
-	}
-
-	speaker.Lock()
-	err := p.synthCtrl.Play()
-	speaker.Unlock()
-	if err != nil {
-		return err
-	}
-
-	p.attachOutput(p.synthCtrl.Streamer(), false)
-	p.isPlaying = true
-	p.isPaused = false
 	return nil
 }

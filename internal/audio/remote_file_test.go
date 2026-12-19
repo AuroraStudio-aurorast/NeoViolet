@@ -17,11 +17,6 @@ import (
 // Remote decode tests exercise the real HTTP/decoder chain without a speaker device.
 func remoteTestPlayer(t *testing.T) *Player {
 	t.Helper()
-	initialized := false
-	initSpeakerOnce.Do(func() { initialized = true; speakerSampleRate = 44100; initSpeakerErr = nil })
-	if initialized {
-		t.Cleanup(func() { initSpeakerOnce = sync.Once{}; speakerSampleRate = 0; initSpeakerErr = nil })
-	}
 	player := NewPlayer()
 	t.Cleanup(func() { _ = player.Close() })
 	return player

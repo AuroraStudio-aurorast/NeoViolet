@@ -93,11 +93,6 @@ func (p *Player) OpenReader(name string, data []byte) error {
 		return fmt.Errorf("decode stdin: %w", err)
 	}
 
-	if err := ensureSpeakerInit(format.SampleRate); err != nil {
-		_ = streamer.Close()
-		return fmt.Errorf("speaker init failed: %w", err)
-	}
-
 	logger.Info("Audio loaded from stdin", "name", name, "format", format.SampleRate)
 
 	p.setupStreamer(streamer, format, decReader, name)

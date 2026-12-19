@@ -78,14 +78,11 @@ func (p *Player) effectsSampleRateLocked() beep.SampleRate {
 	if p.streamer == nil && !p.isSynthActive() {
 		return 44100
 	}
-	if speakerSampleRate > 0 {
-		return speakerSampleRate
+	if rate := localSpeaker.sampleRate(); rate > 0 {
+		return rate
 	}
-	if p.isSynthActive() {
-		return p.synthCtrl.Streamer().Format().SampleRate
-	}
-	if p.format.SampleRate > 0 {
-		return p.format.SampleRate
+	if rate := p.sourceRate(); rate > 0 {
+		return rate
 	}
 	return 44100
 }
