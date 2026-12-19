@@ -1,33 +1,82 @@
 package format
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+	"errors"
+	"io"
+	"math"
+
+	"github.com/gopxl/beep/v2"
+	"github.com/gopxl/beep/v2/wav"
+)
 
 func probeWAV(r *probeReader, out *ProbeInfo) bool {
+	return inspectWAV(r.at, r.size, out, false)
+}
+
+// The WAV decoder sizes buffers from signed chunk sizes and divides by the
+// frame stride. Validate these before handing it any untrusted input.
+func decodeWAV(r io.ReadSeeker) (beep.StreamSeekCloser, beep.Format, error) {
+	size, err := r.Seek(0, io.SeekEnd)
+	if err != nil {
+		return nil, beep.Format{}, err
+	}
+	at := func(dst []byte, offset int64) bool {
+		if _, err := r.Seek(offset, io.SeekStart); err != nil {
+			return false
+		}
+		_, err := io.ReadFull(r, dst)
+		return err == nil
+	}
+	if !inspectWAV(at, size, &ProbeInfo{}, true) {
+		return nil, beep.Format{}, errors.New("invalid or truncated WAV header")
+	}
+	if _, err := r.Seek(0, io.SeekStart); err != nil {
+		return nil, beep.Format{}, err
+	}
+	return wav.Decode(r)
+}
+
+func inspectWAV(at func([]byte, int64) bool, size int64, out *ProbeInfo, playback bool) bool {
 	var header [12]byte
-	if !r.at(header[:], 0) || string(header[:4]) != "RIFF" || string(header[8:]) != "WAVE" {
+	if !at(header[:], 0) || string(header[:4]) != "RIFF" || string(header[8:]) != "WAVE" {
 		return false
 	}
-	end := min(r.size, int64(binary.LittleEndian.Uint32(header[4:8]))+8)
+	end := min(size, int64(binary.LittleEndian.Uint32(header[4:8]))+8)
 	var rate uint32
 	var bytes uint64
 	dataFound := false
 	for offset, count := int64(12), 0; offset+8 <= end && count < probeRecordLimit; count++ {
 		var h [8]byte
-		if !r.at(h[:], offset) {
+		if !at(h[:], offset) {
 			return false
 		}
 		n := int64(binary.LittleEndian.Uint32(h[4:]))
 		offset += 8
-		if n > end-offset {
+		if n > end-offset || playback && (n > math.MaxInt32 || string(h[:4]) != "data" && n > 64<<20) {
 			return false
 		}
 		switch string(h[:4]) {
 		case "fmt ":
 			var f [16]byte
-			if n >= 16 && r.at(f[:], offset) {
+			if n >= 16 && at(f[:], offset) {
 				rate = binary.LittleEndian.Uint32(f[8:12])
+				if playback {
+					channels := int(binary.LittleEndian.Uint16(f[2:]))
+					stride := int(binary.LittleEndian.Uint16(f[12:]))
+					bits := int(binary.LittleEndian.Uint16(f[14:]))
+					sampleRate := binary.LittleEndian.Uint32(f[4:])
+					if stride == 0 || stride > math.MaxInt16 || stride != channels*(bits/8) || sampleRate == 0 || sampleRate > math.MaxInt32 || n%2 != 0 || binary.LittleEndian.Uint16(f[:]) == 0xfffe && n != 40 {
+						return false
+					}
+				}
+			} else {
+				return false
 			}
 		case "data":
+			if playback {
+				return rate > 0
+			}
 			dataFound = true
 			bytes += uint64(binary.LittleEndian.Uint32(h[4:]))
 		}

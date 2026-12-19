@@ -38,6 +38,7 @@ var syntheticFormats = map[string]bool{
 // IsSyntheticFormat reports whether an extension describes MIDI or a tracker
 // module. Recognition does not guarantee the required engine is available.
 func IsSyntheticFormat(ext string) bool {
+	ext = strings.ToLower(ext)
 	if syntheticFormats[ext] {
 		return true
 	}

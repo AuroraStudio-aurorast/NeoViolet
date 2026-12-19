@@ -46,36 +46,16 @@ func ProbeFile(ctx context.Context, path string) (ProbeInfo, error) {
 		return result, err
 	}
 	r := &probeReader{ctx: ctx, file: file, size: stat.Size()}
-	var header [1084]byte
-	n, _ := r.readAt(header[:], 0)
-	ext := probeFormat(header[:n])
+	ext, _ := detectHeader(r.readAt, false)
 	if ext == "" {
 		ext = strings.ToLower(filepath.Ext(path))
 	}
 	result.Format = strings.ToUpper(strings.TrimPrefix(ext, "."))
 	valid := true
-	switch ext {
-	case ".wav":
-		valid = probeWAV(r, &result)
-	case ".flac":
-		valid = probeFLAC(r, &result)
-	case ".ogg", ".oga", ".opus":
-		valid = probeOgg(r, &result)
-	case ".m4a":
-		valid = probeMP4(r, &result)
-	case ".mp3", ".mp2":
-		offset := probeID3(r, &result.Metadata)
-		var sync [4]byte
-		if r.at(sync[:], offset) && sync[0] == 255 && sync[1]&0xe0 == 0xe0 && sync[1]&6 == 4 {
-			result.Format = "MP2"
-		} else if ext == ".mp3" {
-			valid = probeMP3(r, offset, &result)
-		}
-		probeTrailingTags(r, &result.Metadata)
-	case ".ape":
-		probeAPE(r, &result)
-		probeTrailingTags(r, &result.Metadata)
-	case ".mid", ".midi":
+	switch {
+	case extLookup[ext] != nil:
+		valid = extLookup[ext].probe(r, &result)
+	case ext == ".mid" || ext == ".midi":
 		var err error
 		if valid, err = probeMIDI(ctx, file, &result); err != nil {
 			return result, err
@@ -241,58 +221,4 @@ func probeComments(r probeInput, m *Metadata) {
 		}
 		probeSetText(m, key, first+string(value))
 	}
-}
-
-// Detection deliberately avoids the playback detector's libopenmpt fallback.
-func probeFormat(b []byte) string {
-	n := len(b)
-	switch {
-	case n >= 3 && string(b[:3]) == "ID3":
-		for _, p := range id3Probes {
-			if ext, ok := p(b, n); ok {
-				return ext
-			}
-		}
-		return ".mp3"
-	case n >= 2 && b[0] == 255 && b[1]&0xe0 == 0xe0:
-		for _, p := range mpegProbes {
-			if ext, ok := p(b, n); ok {
-				return ext
-			}
-		}
-		return ".mp3"
-	case n >= 12 && string(b[:4]) == "RIFF" && string(b[8:12]) == "WAVE":
-		return ".wav"
-	case n >= 4 && string(b[:4]) == "fLaC":
-		return ".flac"
-	case n >= 4 && string(b[:4]) == "OggS":
-		for _, p := range oggProbes {
-			if ext, ok := p(b, n); ok {
-				return ext
-			}
-		}
-		return ".ogg"
-	case n >= 12 && string(b[4:8]) == "ftyp":
-		for _, p := range ftypProbes {
-			if ext, ok := p(b, n); ok {
-				return ext
-			}
-		}
-	case n >= 4 && string(b[:4]) == "MThd":
-		return ".mid"
-	case n >= 17 && string(b[:17]) == "Extended Module: ":
-		return ".xm"
-	case n >= 4 && string(b[:4]) == "IMPM":
-		return ".it"
-	case n >= 48 && string(b[44:48]) == "SCRM":
-		return ".s3m"
-	case n >= 1084 && isMODSignature(string(b[1080:1084])):
-		return ".mod"
-	}
-	for _, p := range magicProbes {
-		if ext, ok := p(b, n); ok {
-			return ext
-		}
-	}
-	return ""
 }

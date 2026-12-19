@@ -19,20 +19,11 @@ func init() {
 		return "", false
 	})
 
-	// Register ID3 probe for APE files preceded by an ID3v2 tag.
-	registerID3Probe(func(buf []byte, n int) (string, bool) {
-		if n < 10 {
-			return "", false
-		}
-		pastID3 := id3AudioOffset(buf)
-		if pastID3+4 <= n && string(buf[pastID3:pastID3+4]) == "MAC " {
-			return ".ape", true
-		}
-		return "", false
-	})
-
 	registerFormat(formatHandler{
 		extensions: []string{".ape"},
+		mimeTypes:  []string{"audio/ape", "audio/x-ape"},
+		probe:      probeMonkey,
+		needsFile:  true,
 		decodeSeeker: func(r io.ReadSeeker) (beep.StreamSeekCloser, beep.Format, error) {
 			file, ok := r.(*os.File)
 			if !ok {

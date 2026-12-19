@@ -18,8 +18,7 @@ func probeAPE(r *probeReader, result *ProbeInfo) {
 		if !r.at(id3[:], 0) || string(id3[:3]) != "ID3" {
 			return
 		}
-		tagSize := int64(id3[6])<<21 | int64(id3[7])<<14 | int64(id3[8])<<7 | int64(id3[9])
-		offset = 10 + tagSize
+		offset = int64(id3AudioOffset(id3[:]))
 		if !r.at(magic[:], offset) || string(magic[:]) != "MAC " {
 			return
 		}
@@ -58,4 +57,10 @@ func probeAPE(r *probeReader, result *ProbeInfo) {
 		samples += remaining * blocksPerFrame
 	}
 	result.Duration = probeDuration(samples, sampleRate)
+}
+
+func probeMonkey(r *probeReader, result *ProbeInfo) bool {
+	probeAPE(r, result)
+	probeTrailingTags(r, &result.Metadata)
+	return true
 }

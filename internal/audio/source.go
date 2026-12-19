@@ -97,7 +97,7 @@ func (p *decodedSource) openInput(ctx context.Context, input *media.Source, ext 
 	if input.Remote && ext == "" {
 		return fmt.Errorf("cannot detect remote audio format")
 	}
-	if synthetic || ext == ".ape" {
+	if format.NeedsFile(ext) {
 		if err := input.Materialize(ctx, ext); err != nil {
 			return err
 		}
