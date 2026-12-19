@@ -14,7 +14,6 @@ import (
 // probe knew their duration. Only zero-length local references are opened; the
 // result remains in memory until the playlist is saved again.
 func fillPlaylistDurations(lists []playlist.List) {
-	decoder := format.NewDecoder()
 	probed := map[string]time.Duration{}
 	for i := range lists {
 		tracks := lists[i].Tracks
@@ -28,7 +27,7 @@ func fillPlaylistDurations(lists []playlist.List) {
 				continue
 			}
 			var duration time.Duration
-			if info, err := decoder.Probe(context.Background(), track.Path); err == nil {
+			if info, err := format.ProbeFile(context.Background(), track.Path); err == nil {
 				duration = info.Duration
 			}
 			probed[track.Path] = duration

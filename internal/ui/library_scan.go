@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/format"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
@@ -70,7 +71,7 @@ func (m *Model) rescanLibrary() tea.Cmd {
 			if empty && !restored {
 				partial = publish
 			}
-			decoder := format.NewDecoder()
+
 			extensions := map[string]bool{}
 			include := func(path string) bool {
 				ext := strings.ToLower(filepath.Ext(path))
@@ -83,7 +84,7 @@ func (m *Model) rescanLibrary() tea.Cmd {
 			}
 			result, err := library.Scan(ctx, roots, include,
 				func(ctx context.Context, path string) (library.Track, error) {
-					info, err := decoder.Probe(ctx, path)
+					info, err := format.ProbeFile(ctx, path)
 					return library.Track{Title: info.Title, Artist: info.Artist, Album: info.Album, Duration: info.Duration, Format: info.Format}, err
 				}, func(done, total int) {
 					select {

@@ -55,7 +55,7 @@ func scanFor(prefix string) pathScan {
 // a registered decoder or a synthetic (MIDI/tracker) format.
 func playableExt(ext string) bool {
 	ext = strings.ToLower(ext)
-	return format.IsSupportedExt(ext) || format.IsSyntheticFormat(ext)
+	return format.IsCandidate(ext)
 }
 
 // pathCandidates lists what could follow a typed path: every directory plus the
