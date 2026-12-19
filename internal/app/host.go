@@ -31,6 +31,7 @@ type Host struct {
 type openRequest struct {
 	id         string
 	generation int
+	outcome    <-chan error
 }
 
 // NewHost takes ownership of a driver. Serial owners feed transitions through
@@ -126,7 +127,7 @@ func (h *Host) HandleIPC(event ipc.Event) (playback.Result, bool) {
 		h.finish("cancelled", "Superseded by another file")
 		g.result(msg.RequestID, "accepted", "")
 		if msg.RequestID != "" {
-			h.pending = &openRequest{msg.RequestID, r.Snapshot.LoadID}
+			h.pending = &openRequest{id: msg.RequestID, generation: r.Snapshot.LoadID, outcome: r.OpenResult}
 		}
 	default:
 		g.result(msg.RequestID, "succeeded", "")
@@ -136,10 +137,26 @@ func (h *Host) HandleIPC(event ipc.Event) (playback.Result, bool) {
 }
 
 func (h *Host) finish(status, message string) {
-	if h.pending != nil {
-		h.gui.result(h.pending.id, status, message)
-		h.pending = nil
+	p := h.pending
+	if p == nil {
+		return
 	}
+	h.pending = nil
+	// A new open or shutdown may overtake the subscriber. A committed
+	// outcome takes precedence over inferred cancellation.
+	if status == "cancelled" {
+		select {
+		case err, ok := <-p.outcome:
+			switch {
+			case ok && err != nil:
+				status, message = "failed", fmt.Sprintf("Failed to load audio: %v", err)
+			case ok:
+				status, message = "succeeded", ""
+			}
+		default:
+		}
+	}
+	h.gui.result(p.id, status, message)
 }
 
 // Observe processes ordered driver events independently of renderer progress.
@@ -202,11 +219,13 @@ func (h *Host) Close() {
 	h.once.Do(func() {
 		h.mu.Lock()
 		h.closed = true
-		h.finish("cancelled", "Player closed")
-		h.gui = publisher{}
 		close(h.stop)
 		h.mu.Unlock()
 		h.driver.Close()
+		h.mu.Lock()
+		h.finish("cancelled", "Player closed")
+		h.gui = publisher{}
+		h.mu.Unlock()
 		h.workers.Wait()
 		h.mediaMu.Lock()
 		defer h.mediaMu.Unlock()

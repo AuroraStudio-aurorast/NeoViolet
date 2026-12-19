@@ -167,6 +167,7 @@ func (e *Engine) Subscribe() *Subscription {
 }
 
 func (e *Engine) publish(r Result) {
+	r.OpenResult = nil // Only Submit may return the request-specific receipt.
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for s := range e.listeners {

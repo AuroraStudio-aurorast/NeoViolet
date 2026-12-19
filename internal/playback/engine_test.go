@@ -169,3 +169,30 @@ func TestEngineSlowSubscriberAndConcurrentShutdown(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenReceiptBelongsToSubmitter(t *testing.T) {
+	e := NewEngine(&Controller{Factory: func(Options) LoadablePlayer { return &engineTestPlayer{} }})
+	defer e.Close()
+	sub := e.Subscribe()
+	defer sub.Close()
+	r := e.Submit(Command{Kind: Open, Path: "track.wav"})
+	if r.OpenResult == nil {
+		t.Fatal("missing receipt")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	event, ok := sub.Next(ctx)
+	if !ok || event.Event != Loading || event.OpenResult != nil {
+		t.Fatal("subscription must not consume the receipt")
+	}
+	expectEvent(t, sub, Accepted)
+	e.Submit(Command{Kind: Open, Path: "next.wav"})
+	select {
+	case err, ok := <-r.OpenResult:
+		if !ok || err != nil {
+			t.Fatalf("lost accepted outcome: %v %v", ok, err)
+		}
+	case <-ctx.Done():
+		t.Fatal("open did not settle")
+	}
+}

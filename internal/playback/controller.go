@@ -19,6 +19,7 @@ import (
 // by an owner that schedules Result.Work and returns its completion, or by Engine.
 type Controller struct {
 	Session
+	openResult                              chan error
 	List                                    queue.Queue
 	Intent                                  *queue.Intent
 	Factory                                 PlayerFactory
@@ -65,6 +66,7 @@ func (c *Controller) Close() {
 		return
 	}
 	c.closed = true
+	c.cancelOpenResult()
 	c.List = queue.Queue{}
 	c.queueRevision++
 	c.revision++
@@ -103,7 +105,10 @@ func (c *Controller) Submit(cmd Command) Result {
 		if cmd.Path == "" {
 			return c.result(Unchanged, errors.New("empty media path"))
 		}
-		return c.begin(cmd.Path, nil, cmd.Position)
+		r := c.begin(cmd.Path, nil, cmd.Position)
+		c.openResult = make(chan error, 1)
+		r.OpenResult = c.openResult
+		return r
 	case Select:
 		var intent *queue.Intent
 		if len(cmd.Tracks) > 0 {
@@ -199,7 +204,15 @@ func (c *Controller) Submit(cmd Command) Result {
 	return r
 }
 
+func (c *Controller) cancelOpenResult() {
+	if c.openResult != nil {
+		close(c.openResult)
+		c.openResult = nil
+	}
+}
+
 func (c *Controller) begin(path string, intent *queue.Intent, seek time.Duration) Result {
+	c.cancelOpenResult()
 	c.Pending.Cancel()
 	c.LoadID++
 	if c.Immediate {
@@ -333,6 +346,12 @@ func (c *Controller) Complete(msg *Completion) Result {
 		}
 	} else if msg.Player != nil {
 		_ = msg.Player.Close()
+	}
+	// Settle before accepting another command, even if event delivery lags.
+	// An optional seek failure does not undo successful playback.
+	if c.openResult != nil {
+		c.openResult <- err
+		c.cancelOpenResult()
 	}
 	if err != nil {
 		c.List.Fail(intent, c.Immediate)

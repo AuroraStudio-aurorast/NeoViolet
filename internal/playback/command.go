@@ -84,6 +84,9 @@ const (
 
 // Result includes any work for an external scheduler. Engine runs that work itself.
 type Result struct {
+	// OpenResult is the submitter's one-shot receipt for Open. A nil error
+	// means the track started. Cancellation closes it without sending.
+	OpenResult <-chan error
 	// Resync indicates that this subscriber fell behind and should rebuild
 	// presentation from Snapshot before processing subsequent transitions.
 	Resync   bool

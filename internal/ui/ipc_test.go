@@ -17,6 +17,7 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/mediactl"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
 func TestDisconnectedGUIQuitFallsBackToLocalCleanup(t *testing.T) {
@@ -295,5 +296,46 @@ func TestIPCSeekRejectsDurationOverflow(t *testing.T) {
 	result := readIPC(t, decoder, "result", "overflow")
 	if result["status"] != "failed" {
 		t.Fatalf("overflow accepted: %v", result)
+	}
+}
+
+// An engine transition may have finished while its subscriber is still
+// processing an older event. A subsequent open must preserve that outcome.
+func TestIPCOpenSettledBeforeNextRequest(t *testing.T) {
+	for _, status := range []string{"succeeded", "failed"} {
+		t.Run(status, func(t *testing.T) {
+			m, conn, decoder := ipcModel(t)
+			defer m.Close()
+			path := filepath.Join(t.TempDir(), "first.wav")
+			if err := os.WriteFile(path, []byte("fixture"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			request := func(id string) {
+				raw, err := json.Marshal(ipc.Message{Type: "open", Path: path, RequestID: id})
+				if err != nil {
+					t.Fatal(err)
+				}
+				requestIPC(t, m, conn, string(raw))
+			}
+			request("first")
+			readIPC(t, decoder, "result", "first")
+			c := core(m)
+			msg := &playback.Completion{Path: path, Generation: c.LoadID, Pending: c.Pending}
+			if status == "failed" {
+				msg.Err = errors.New("decode failed")
+			} else {
+				msg.Player = &mockPlayer{}
+			}
+			c.Pending.Deliver(msg.Player)
+			delayed := c.Complete(msg)
+			request("next")
+			if got := readIPC(t, decoder, "result", "first")["status"]; got != status {
+				t.Fatalf("completed open reported %v, want %s", got, status)
+			}
+			m.host.Observe(delayed)
+			if got := readIPC(t, decoder, "result", "next")["status"]; got != "accepted" {
+				t.Fatalf("next open reported %v", got)
+			}
+		})
 	}
 }
