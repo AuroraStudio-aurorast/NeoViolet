@@ -53,16 +53,16 @@ type Command struct {
 // Snapshot contains presentation-safe data. Queue contents have a separate
 // revision so clock updates never copy the library or expose the player.
 type Snapshot struct {
-	Revision, QueueRevision, SeekRevision   uint64
-	LoadID, TrackID                         int
-	Path, Title, Artist, Album, Mode        string
-	HasTrack, Loading, IsPlaying, Rewinding bool
-	Volume, Progress                        float64
-	Duration, Elapsed                       time.Duration
-	Cover                                   image.Image
-	Effects                                 EffectsSettings
-	EffectsAvailable                        bool
-	EffectsRate                             int
+	Revision, QueueRevision, SeekRevision, VolumeRevision uint64
+	LoadID, TrackID                                       int
+	Path, Title, Artist, Album, Mode                      string
+	HasTrack, Loading, IsPlaying, Rewinding               bool
+	Volume, Progress                                      float64
+	Duration, Elapsed                                     time.Duration
+	Cover                                                 image.Image
+	Effects                                               EffectsSettings
+	EffectsAvailable                                      bool
+	EffectsRate                                           int
 }
 
 // EventKind identifies a discrete transition. Progress is sampled via Snapshot.

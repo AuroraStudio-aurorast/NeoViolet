@@ -19,23 +19,23 @@ import (
 // by an owner that schedules Result.Work and returns its completion, or by Engine.
 type Controller struct {
 	Session
-	List                    queue.Queue
-	Intent                  *queue.Intent
-	Factory                 PlayerFactory
-	Input                   Input
-	Options                 Options
-	Immediate               bool
-	Mode                    string
-	Effects                 EffectsSettings
-	Pending                 *Pending
-	LoadID, TrackID         int
-	queueRevision, revision uint64
-	rewind                  *Pending
-	resume                  bool
-	track                   library.Track
-	cover                   image.Image
-	initialSeek             time.Duration
-	closed                  bool
+	List                                    queue.Queue
+	Intent                                  *queue.Intent
+	Factory                                 PlayerFactory
+	Input                                   Input
+	Options                                 Options
+	Immediate                               bool
+	Mode                                    string
+	Effects                                 EffectsSettings
+	Pending                                 *Pending
+	LoadID, TrackID                         int
+	volumeRevision, queueRevision, revision uint64
+	rewind                                  *Pending
+	resume                                  bool
+	track                                   library.Track
+	cover                                   image.Image
+	initialSeek                             time.Duration
+	closed                                  bool
 }
 
 // Queue returns a detached copy of the queue and pending selection.
@@ -43,7 +43,7 @@ func (c *Controller) Queue() (queue.Queue, *queue.Intent) { return c.List.Snapsh
 
 // Snapshot projects current transport state without exposing the player.
 func (c *Controller) Snapshot() Snapshot {
-	s := Snapshot{Revision: c.revision, QueueRevision: c.queueRevision, SeekRevision: c.SeekRevision(), LoadID: c.LoadID, TrackID: c.TrackID,
+	s := Snapshot{VolumeRevision: c.volumeRevision, Revision: c.revision, QueueRevision: c.queueRevision, SeekRevision: c.SeekRevision(), LoadID: c.LoadID, TrackID: c.TrackID,
 		Path: audiourl.Redact(c.track.Path), Title: c.track.Title, Artist: c.track.Artist, Album: c.track.Album, Mode: c.Mode,
 		HasTrack: c.Player != nil || c.rewind != nil, Loading: c.Pending != nil || c.rewind != nil, Rewinding: c.rewind != nil,
 		Volume: c.Volume, IsPlaying: c.IsPlaying, Elapsed: c.Elapsed, Duration: c.Duration, Progress: c.Progress, Cover: c.cover, Effects: c.Effects}
@@ -169,6 +169,7 @@ func (c *Controller) Submit(cmd Command) Result {
 			return c.result(Unchanged, errors.New("invalid volume"))
 		}
 		c.SetVolume(cmd.Volume)
+		c.volumeRevision++
 	case SetEffects:
 		if err = cmd.Effects.Validate(); err == nil && c.Player != nil {
 			if ctl, ok := c.Player.(EffectsController); ok {

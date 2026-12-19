@@ -1,5 +1,4 @@
-// Package app translates external controls and playback snapshots without
-// holding a player, GUI connection or operating-system controller.
+// Package app owns playback coordination and adapts external protocols to the engine.
 package app
 
 import (
