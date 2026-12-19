@@ -17,7 +17,7 @@ states nothing for that field.
 | `apecli` | /tools/apecli | [MIT](#mit) | [`LICENSE`](../tools/apecli/LICENSE) |
 | `neoviolet-gui` | /tools/neoviolet-gui | [MIT](#mit) | [`LICENSE`](../tools/neoviolet-gui/LICENSE) |
 
-The macOS bundle ships these as `LICENSE-MIT` and `LICENSE-GUI-MIT`.
+The macOS bundle and Windows packages ship these as `LICENSE-MIT` and `LICENSE-GUI-MIT`.
 
 ## neoviolet dependencies (Go)
 
@@ -50,12 +50,12 @@ The macOS bundle ships these as `LICENSE-MIT` and `LICENSE-GUI-MIT`.
 | `github.com/mewkiz/pkg` | v0.0.0-20260703220044-4fb89b18cc87 | [Unlicense](#unlicense) | — |
 | `github.com/catppuccin/go` | v0.3.0 | [MIT](#mit) | Copyright (c) 2024 Catppuccin |
 | `github.com/mitchellh/hashstructure/v2` | v2.0.2 | [MIT](#mit) | Copyright (c) 2016 Mitchell Hashimoto |
-| `libopenmpt` (system library) | — | [BSD-3-Clause](#bsd-3-clause-libopenmpt)[^openmpt] | Copyright (c) 2004-2026, OpenMPT Project Developers and Contributors; Copyright (c) 1997-2003, Olivier Lapicque |
+| `libopenmpt` (runtime library) | — | [BSD-3-Clause](#bsd-3-clause-libopenmpt)[^openmpt] | Copyright (c) 2004-2026, OpenMPT Project Developers and Contributors; Copyright (c) 1997-2003, Olivier Lapicque |
 
 [^openmpt]: Loaded at run time, not linked. Windows release archives ship
-    `libopenmpt.dll` next to the binary; other platforms open whichever
-    `libopenmpt` the system provides (`openmptCandidates`), so their binaries
-    contain none of this code.
+    `libopenmpt.dll` next to the binary. The macOS app bundle ships
+    `libopenmpt.0.dylib` in Contents/Frameworks. Standalone builds can use
+    a system installation (see `openmptCandidates`).
 
 ### Code copied into this repository
 

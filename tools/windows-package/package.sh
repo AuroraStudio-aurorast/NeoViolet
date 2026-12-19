@@ -100,6 +100,10 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 STAGE="$tmp/new"
 mkdir "$STAGE"
+project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+cp "$project_root/tools/apecli/LICENSE" "$STAGE/LICENSE-MIT"
+cp "$project_root/tools/neoviolet-gui/LICENSE" "$STAGE/LICENSE-GUI-MIT"
+cp "$project_root/docs/ACKNOWLEDGEMENTS.md" "$STAGE/ACKNOWLEDGEMENTS.md"
 pending=()
 for bin in neoviolet.exe neoviolet-gui.exe apecli.exe; do
     cp "$INPUT_DIR/$bin" "$STAGE/$bin"

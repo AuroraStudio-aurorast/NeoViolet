@@ -22,18 +22,23 @@ BUNDLE_ID="org.aurorast.neovioletgui"
 : "${PACKAGE_OUTPUT_DIR:?missing PACKAGE_OUTPUT_DIR}"
 : "${LIBOPENMPT_DYLIB:?missing LIBOPENMPT_DYLIB; run make deps/openmpt/macos or set its path}"
 INPUT_DIR="$(cd "$PACKAGE_INPUT_DIR" && pwd -P)"
+# Some Xcode versions accept only one architecture per verification.
+verify_universal() {
+    lipo "$1" -verify_arch arm64
+    lipo "$1" -verify_arch x86_64
+}
 for bin in neoviolet-gui neoviolet apecli; do
     if [[ ! -f "$INPUT_DIR/$bin" ]]; then
         echo "error: missing input: $INPUT_DIR/$bin" >&2
         exit 1
     fi
-    lipo "$INPUT_DIR/$bin" -verify_arch arm64 x86_64
+    verify_universal "$INPUT_DIR/$bin"
 done
 if [[ ! -f "$LIBOPENMPT_DYLIB" ]]; then
     echo "error: missing libopenmpt: $LIBOPENMPT_DYLIB; run make deps/openmpt/macos or set LIBOPENMPT_DYLIB" >&2
     exit 1
 fi
-lipo "$LIBOPENMPT_DYLIB" -verify_arch arm64 x86_64
+verify_universal "$LIBOPENMPT_DYLIB"
 # Prebuilt releases embed their decoders. Reject a Homebrew/MacPorts dependency
 # that would make the bundle work only on the packaging machine.
 load_commands="$(otool -arch all -l "$LIBOPENMPT_DYLIB")"

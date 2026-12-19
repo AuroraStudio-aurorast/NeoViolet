@@ -15,6 +15,9 @@ func windowsFixture(t *testing.T) fixture {
 	for _, name := range []string{"neoviolet.exe", "neoviolet-gui.exe", "apecli.exe", "libopenmpt.dll"} {
 		f.write(t, "input/"+name, name+" fixture\n")
 	}
+	f.write(t, "tools/apecli/LICENSE", "MIT license fixture")
+	f.write(t, "tools/neoviolet-gui/LICENSE", "GUI license fixture")
+	f.write(t, "docs/ACKNOWLEDGEMENTS.md", "acknowledgements fixture")
 	f.write(t, "runtime/.keep", "")
 	f.tool(t, "objdump", "test \"$1\" = -p\ncat \"$2\"\n")
 	return f
@@ -36,6 +39,9 @@ func TestWindowsPackageDependencyWalk(t *testing.T) {
 		t.Fatalf("package: %v\n%s", err, output)
 	}
 	for _, pair := range [][2]string{
+		{"LICENSE-MIT", "tools/apecli/LICENSE"},
+		{"LICENSE-GUI-MIT", "tools/neoviolet-gui/LICENSE"},
+		{"ACKNOWLEDGEMENTS.md", "docs/ACKNOWLEDGEMENTS.md"},
 		{"first.dll", "input/First.DlL"},
 		{"second.dll", "runtime with spaces/sEcOnD.DLL"},
 		{"third.dll", "runtime with spaces/THIRD.dll"},
@@ -50,8 +56,8 @@ func TestWindowsPackageDependencyWalk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != 8 {
-		t.Fatalf("expected three executables and five DLLs, got %d entries", len(files))
+	if len(files) != 11 {
+		t.Fatalf("expected three executables, five DLLs and three notices, got %d entries", len(files))
 	}
 }
 

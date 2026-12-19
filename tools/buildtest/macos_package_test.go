@@ -26,7 +26,9 @@ func macFixture(t *testing.T) fixture {
 	f.write(t, "input/libopenmpt.0.dylib", "universal dylib fixture")
 	f.tool(t, "uname", "echo Darwin\n")
 	f.tool(t, "gh", "echo unexpected-network-access >&2; exit 1\n")
-	f.tool(t, "lipo", "[ \"$2\" = -verify_arch ]; [ \"$3\" = arm64 ]; [ \"$4\" = x86_64 ]; test -f \"$1\"\n")
+	f.tool(t, "lipo", `test "$#" = 3; test "$2" = -verify_arch; test -f "$1"
+echo "${1##*/} $3" >> verified
+`)
 	f.tool(t, "xcrun", "exit 1\n")
 	f.tool(t, "otool", "printf '%s\\n' '          cmd LC_ID_DYLIB' '         name /build/libopenmpt.0.dylib (offset 24)' '          cmd LC_LOAD_DYLIB' '         name /usr/lib/libSystem.B.dylib (offset 24)'\n")
 	f.tool(t, "codesign", `for arg do target=$arg; done
@@ -51,6 +53,14 @@ func TestMacPackageExistingArtifacts(t *testing.T) {
 	output, err := packageMac(t, f)
 	if err != nil {
 		t.Fatalf("package: %v\n%s", err, output)
+	}
+	verified := f.read(t, "verified")
+	for _, name := range []string{"neoviolet", "neoviolet-gui", "apecli", "libopenmpt.0.dylib"} {
+		for _, arch := range []string{"arm64", "x86_64"} {
+			if !strings.Contains("\n"+verified, "\n"+name+" "+arch+"\n") {
+				t.Errorf("missing %s check for %s", arch, name)
+			}
+		}
 	}
 	plist := f.read(t, bundle+"/Contents/Info.plist")
 	for _, want := range []string{"<string>v1.2.3</string>", "<string>42</string>", "<string>14.0</string>"} {
@@ -151,7 +161,7 @@ echo slice > "target/$target/release/$name"
    test -f "$2"; test -f "$3"; test "$4" = -output
    echo universal > "$5" ;;
  *)
-   test "$2" = -verify_arch; test "$3" = arm64; test "$4" = x86_64
+   test "$2" = -verify_arch; test "$#" = 3; case "$3" in arm64|x86_64) ;; *) exit 1 ;; esac
    case "$1" in *.dylib) test -f "$1" ;; *) grep -q '^universal$' "$1" ;; esac ;;
 esac
 `)
