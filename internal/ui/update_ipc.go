@@ -2,14 +2,15 @@ package ui
 
 import (
 	"fmt"
-	"math"
 	"slices"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/app"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
 type ipcOpenRequest struct {
@@ -17,21 +18,8 @@ type ipcOpenRequest struct {
 	session uint64
 }
 
-func (m *Model) waitIPC() tea.Cmd {
-	if m.ipcServer == nil || m.ipcManaged {
-		return nil
-	}
-	return func() tea.Msg {
-		event, ok := <-m.ipcServer.Incoming
-		if !ok {
-			return nil
-		}
-		return event
-	}
-}
-
 func handleIPCEvent(m *Model, event ipc.Event) (tea.Model, tea.Cmd) {
-	next := m.waitIPC()
+
 	switch event.Kind {
 	case "connected":
 		if m.ipcServer != nil && event.Session == m.ipcServer.Session() {
@@ -68,7 +56,7 @@ func handleIPCEvent(m *Model, event ipc.Event) (tea.Model, tea.Cmd) {
 		}
 	case "request":
 		if m.ipcServer == nil || event.Session != m.ipcSession || event.Session != m.ipcServer.Session() {
-			return m, next
+			return m, nil
 		}
 		cmd, err := m.ipcRequest(event.Message)
 		if err != nil {
@@ -80,16 +68,25 @@ func handleIPCEvent(m *Model, event ipc.Event) (tea.Model, tea.Cmd) {
 			m.cleanup()
 			return m, tea.Quit
 		}
-		return m, tea.Batch(next, cmd)
+		return m, cmd
 	}
-	return m, next
+	return m, nil
 }
 
 func (m *Model) ipcRequest(message ipc.Message) (tea.Cmd, error) {
-	if message.Type == "seek_relative" || (message.Type == "play_pause" && message.TrackID != nil) {
-		if message.TrackID == nil || *message.TrackID != m.activeGeneration || m.Loading || m.Audio.Player == nil {
-			return nil, fmt.Errorf("requested track is no longer available")
+	if cmd, handled, err := app.IPCCommand(message, m.presentation()); handled {
+		if err != nil {
+			return nil, err
 		}
+		if cmd.Kind == playback.SetVolume {
+			m.setVolume(cmd.Volume)
+			return nil, nil
+		}
+		r := m.send(cmd)
+		if r.Err != nil && (cmd.Kind == playback.Seek || cmd.Kind == playback.SeekRelative) {
+			return nil, fmt.Errorf("seek failed: %w", r.Err)
+		}
+		return nil, r.Err
 	}
 	switch message.Type {
 	case "client_hello":
@@ -134,47 +131,6 @@ func (m *Model) ipcRequest(message ipc.Message) (tea.Cmd, error) {
 			return nil, fmt.Errorf("enable is required")
 		}
 		m.setDesktopLyricsEnabled(*message.Enable)
-	case "set_volume":
-		if message.Volume == nil || math.IsNaN(*message.Volume) || math.IsInf(*message.Volume, 0) || *message.Volume < 0 || *message.Volume > 1 {
-			return nil, fmt.Errorf("volume must be between 0 and 1")
-		}
-		m.setVolume(*message.Volume)
-	case "seek":
-		if message.Position == nil || math.IsNaN(*message.Position) || math.IsInf(*message.Position, 0) || *message.Position < 0 || *message.Position >= float64(math.MaxInt64)/float64(time.Second) {
-			return nil, fmt.Errorf("position must be a nonnegative number of seconds")
-		}
-		if m.Audio.Player == nil {
-			return nil, fmt.Errorf("no audio loaded")
-		}
-		pos := time.Duration(*message.Position * float64(time.Second))
-		if m.Audio.Duration > 0 && pos > m.Audio.Duration {
-			pos = m.Audio.Duration
-		}
-		if err := m.Audio.SeekPlayer(pos); err != nil {
-			return nil, fmt.Errorf("seek failed: %w", err)
-		}
-		m.Audio.UpdatePosition()
-	case "seek_relative":
-		limit := float64(math.MaxInt64) / float64(time.Second)
-		if message.Delta == nil || math.IsNaN(*message.Delta) || math.Abs(*message.Delta) >= limit {
-			return nil, fmt.Errorf("delta must be a valid number of seconds")
-		}
-		if _, err := m.Audio.SeekBy(time.Duration(*message.Delta * float64(time.Second))); err != nil {
-			return nil, fmt.Errorf("seek failed: %w", err)
-		}
-	case "play", "pause", "play_pause":
-		if rewind := m.pendingRewind(); rewind != nil {
-			rewind.play = message.Type == "play" || (message.Type == "play_pause" && !rewind.play)
-			return nil, nil
-		}
-		if m.Audio.Player == nil {
-			return nil, fmt.Errorf("no audio loaded")
-		}
-		playing := m.Audio.Player.IsPlaying()
-		play := message.Type == "play" || (message.Type == "play_pause" && !playing)
-		if err := m.Audio.SetPlaying(play); err != nil {
-			return nil, err
-		}
 	default:
 		return nil, fmt.Errorf("unsupported command: %s", message.Type)
 	}
@@ -206,6 +162,6 @@ func (m *Model) requestGUIQuit() error {
 	if m.ipcSession == 0 {
 		return fmt.Errorf("GUI session is unavailable")
 	}
-	confirm := m.Audio.Player != nil || m.Loading
+	confirm := m.Audio.HasPlayer() || m.Loading
 	return m.ipcServer.SendTo(m.ipcSession, ipc.Message{Type: "quit", Dialog: &confirm})
 }

@@ -2,22 +2,9 @@ package ui
 
 import (
 	"fmt"
-	"time"
 
 	"charm.land/lipgloss/v2"
-
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 )
-
-// TogglePlayback switches between playing and paused.
-func (a *AudioState) TogglePlayback() {
-	if a.Player == nil {
-		return
-	}
-	if err := a.SetPlaying(!a.Player.IsPlaying()); err != nil {
-		logger.Warn("Playback failed", "err", err)
-	}
-}
 
 // resetTrackDisplay discards presentation state belonging to the previous track.
 func (a *AudioState) resetTrackDisplay() {
@@ -35,15 +22,6 @@ func (a *AudioState) resetTrackDisplay() {
 	a.lastActiveSig = ""
 	a.LyricNextIndex = -1
 	a.LyricGapDuration = 0
-}
-
-// SeekRelative seeks forward or backward by the given delta.
-func (a *AudioState) SeekRelative(delta time.Duration) time.Duration {
-	position, err := a.SeekBy(delta)
-	if err != nil {
-		logger.Warn("Seek failed", "err", err)
-	}
-	return position
 }
 
 // UpdateLyricIndex computes the active lyric line for the current position.
@@ -85,15 +63,12 @@ func (a *AudioState) UpdateLyricIndex() {
 }
 
 // HasPlayer reports whether the current track has an active transport.
-func (a *AudioState) HasPlayer() bool { return a.Player != nil }
+func (a *AudioState) HasPlayer() bool { return a.HasTrack && !a.Rewinding }
 
-// CurrentPath is safe to use for presentation and local sidecar discovery.
-func (a *AudioState) CurrentPath() string {
-	if a.Player == nil {
-		return ""
-	}
-	return a.Player.Path()
-}
+// CurrentPath returns the display-safe track identifier.
+func (a *AudioState) CurrentPath() string { return a.Path }
+
+func (m *Model) hasAudioTrack() bool { return m.Audio.HasTrack }
 
 // AdvanceLyricScroll advances the marquee scroll offset for long lyric lines.
 func (a *AudioState) AdvanceLyricScroll(scrollSpeed int, maxWidth int) {

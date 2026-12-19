@@ -9,7 +9,6 @@ import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/progress"
 	"charm.land/bubbles/v2/textinput"
-	tea "charm.land/bubbletea/v2"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/accent"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/anim"
@@ -56,21 +55,6 @@ type (
 	ErrorMsg struct {
 		Message string
 		Timer   int
-	}
-
-	// AudioLoadFailedMsg ends only the matching audio load, including startup.
-	AudioLoadFailedMsg struct {
-		Message    string
-		Timer      int
-		Generation int
-	}
-
-	// AudioLoadedMsg signals that a track finished loading.
-	AudioLoadedMsg struct {
-		Player     playback.Player
-		Path       string
-		Generation int // matches Model.loadGeneration; stale messages are ignored
-		load       *audioLoad
 	}
 
 	// VolumeMsg carries a volume level and change delta.
@@ -161,12 +145,11 @@ func (k KeyMap) FullHelp() [][]key.Binding {
 
 // AudioState holds the audio playback state and lyric display state.
 type AudioState struct {
-	playback.Session
-	AgentFilter       string
-	timeline          *lyrics.Timeline
-	CurrentSong       string
-	Artist            string
-	Album             string
+	playback.Snapshot
+	AgentFilter string
+	timeline    *lyrics.Timeline
+	CurrentSong string
+
 	ShowLyrics        bool
 	Lyrics            *lyrics.Data
 	LyricIndex        int
@@ -309,15 +292,10 @@ type Model struct {
 	// back to the config priority order.
 	preferredLyricFormat string
 
-	// loadGeneration is incremented each time a new track load is initiated.
-	// AudioLoadedMsg and AudioLoadFailedMsg with a mismatched generation are ignored,
-	// preventing stale load results from corrupting state on rapid switches.
-	loadGeneration   int
-	activeGeneration int
-	newPlayer        playback.PlayerFactory
-	pendingLoad      *audioLoad
-	rewindLoad       *audioLoad
-	exiting          bool
+	driver                           playback.Driver
+	events                           *playback.Subscription
+	loadGeneration, activeGeneration int
+	exiting                          bool
 
 	// switchingTrack is true during a runtime track switch (stdin/:open).
 	// When set, the view stays on the main UI and shows a loading indicator
@@ -330,7 +308,7 @@ type Model struct {
 
 	// ipcServer handles bidirectional communication with the GUI wrapper
 	// via authenticated loopback TCP. nil when unavailable.
-	ipcManaged bool
+
 	ipcServer  *ipc.Server
 	ipcSession uint64
 	guiHosted  bool
@@ -363,10 +341,6 @@ type Model struct {
 	// LyricsFetching is true while an online fetch for the current track is
 	// in flight, so the footer can show a fetching indicator.
 	LyricsFetching bool
-
-	// fetchCmd holds the pending online lyric fetch command until the end of
-	// handleAudioLoaded, where it is batched with other startup commands.
-	fetchCmd tea.Cmd
 
 	// panelMode is the runtime panel mode (auto|on|off). It starts from the
 	// config default and is changed by ":lrc panel"; it is never persisted.

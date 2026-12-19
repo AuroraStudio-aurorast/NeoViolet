@@ -18,7 +18,7 @@ func panelModel(t *testing.T, contextLines int) *Model {
 	t.Helper()
 	m := lyricFooterModel()
 	m.UI.Width, m.UI.Height = 100, 24
-	m.Audio.Player = &mockPlayer{}
+	mountPlayer(m, &mockPlayer{})
 	m.Config.Lyrics.Panel = config.LyricsPanelConfig{
 		Mode:         config.PanelModeAuto,
 		Width:        testPanelWidth,
@@ -500,7 +500,7 @@ func TestPanelPlaceholderText(t *testing.T) {
 		want   func(*Model) string
 		ok     bool
 	}{
-		{"no player", func(m *Model) { m.Audio.Player = nil },
+		{"no player", func(m *Model) { mountPlayer(m, nil) },
 			func(*Model) string { return "No track loaded" }, true},
 		{"fetching", func(m *Model) {
 			m.Audio.Lyrics = nil

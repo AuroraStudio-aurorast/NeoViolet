@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/mediactl"
@@ -32,7 +33,7 @@ func acceptQueueLoad(t *testing.T, m *Model) {
 		t.Fatal("missing queue intent")
 	}
 	player := &mockPlayer{path: intent.Track.Path, duration: time.Second}
-	_, _ = m.Update(AudioLoadedMsg{Player: player, Path: intent.Track.Path, Generation: m.loadGeneration})
+	_, _ = deliver(m, AudioLoadedMsg{Player: player, Path: intent.Track.Path, Generation: m.loadGeneration})
 }
 func TestLibraryQueueCommitsOnlyAcceptedLoadAndChainsPendingNext(t *testing.T) {
 	m := queueFixture(t)
@@ -73,7 +74,7 @@ func TestLibraryMediaKeysUseQueueNotSeek(t *testing.T) {
 	m := queueFixture(t)
 	pageKey(m, tea.KeyEnter, "")
 	acceptQueueLoad(t, m)
-	player := m.Audio.Player.(*mockPlayer)
+	player := core(m).Player.(*mockPlayer)
 	_, cmd := handleMediaCtlCmd(m, MediaCtlMsg{Command: mediactl.Command{Type: mediactl.CmdNext}})
 	if cmd == nil || m.queueIntent.Track.Title != "B.wav" || player.seekCalled {
 		t.Fatal("media Next did not navigate queue")
@@ -103,7 +104,7 @@ func TestLibraryQueueAdvancesOnceAndStopsOnError(t *testing.T) {
 	pageKey(m, tea.KeyEnter, "")
 	acceptQueueLoad(t, m)
 	p := &endedPlayer{mockPlayer: mockPlayer{playing: true}, ended: true}
-	m.Audio.Player = p
+	mountPlayer(m, p)
 	m.Audio.IsPlaying = true
 	cmd := m.advanceQueueAtEnd()
 	if cmd == nil || m.queueIntent.Track.Title != "B.wav" {
@@ -113,11 +114,12 @@ func TestLibraryQueueAdvancesOnceAndStopsOnError(t *testing.T) {
 	if m.advanceQueueAtEnd() != nil || m.loadGeneration != generation {
 		t.Fatal("EOF requested twice")
 	}
-	m.pendingLoad.cancel()
+	core(m).Pending.Cancel()
+	core(m).Pending = nil
 	m.Loading = false
 	m.queueIntent = nil
 	p.ended = false
-	_, _ = m.Audio.PollEnd()
+	_, _ = core(m).PollEnd()
 	p.ended = true
 	m.Audio.IsPlaying = true
 	p.err = errors.New("decode failed")
@@ -130,7 +132,7 @@ func TestLibraryQueueAdvancesWhenAudioStateAlreadyStopped(t *testing.T) {
 	pageKey(m, tea.KeyEnter, "")
 	acceptQueueLoad(t, m)
 	p := &endedPlayer{mockPlayer: mockPlayer{playing: false}, ended: true}
-	m.Audio.Player = p
+	mountPlayer(m, p)
 	m.Audio.IsPlaying = false
 	cmd := m.advanceQueueAtEnd()
 	if cmd == nil || m.queueIntent.Track.Title != "B.wav" {
@@ -147,12 +149,12 @@ func TestLibraryQueueFailureAndSupersededLoadKeepAcceptedIdentity(t *testing.T) 
 	older := m.loadGeneration
 	pageKey(m, '>', ">")
 	stale := &mockPlayer{}
-	_, _ = m.Update(AudioLoadedMsg{Generation: older, Player: stale, Path: "stale.wav"})
+	_, _ = deliver(m, AudioLoadedMsg{Generation: older, Player: stale, Path: "stale.wav"})
 	if !stale.closeCalled || m.session.Current != accepted {
 		t.Fatal("superseded result changed queue")
 	}
-	_, _ = m.Update(AudioLoadFailedMsg{Generation: m.loadGeneration, Message: "bad", Timer: 90})
-	if m.queueIntent != nil || m.session.Current != accepted || m.Audio.Player == nil {
+	_, _ = deliver(m, AudioLoadFailedMsg{Generation: m.loadGeneration, Message: "bad", Timer: 90})
+	if m.queueIntent != nil || m.session.Current != accepted || core(m).Player == nil {
 		t.Fatal("failed replacement changed accepted queue")
 	}
 }
@@ -294,9 +296,9 @@ func TestLibraryQueueCanFinishAgainAfterRewind(t *testing.T) {
 	pageKey(m, tea.KeyEnter, "")
 	acceptQueueLoad(t, m)
 	p := &endedPlayer{mockPlayer: mockPlayer{playing: true}, ended: true}
-	m.Audio.Player = p
+	mountPlayer(m, p)
 	m.Audio.IsPlaying = true
-	_, _ = m.Audio.PollEnd()
+	_, _ = core(m).PollEnd()
 	p.ended = false
 	_ = m.advanceQueueAtEnd()
 	p.ended = true
@@ -322,10 +324,10 @@ func TestLibraryCompletionRearmsOnReplayWithoutAnIntermediateTick(t *testing.T) 
 	pageKey(m, tea.KeyEnter, "")
 	acceptQueueLoad(t, m)
 	p := &endedPlayer{mockPlayer: mockPlayer{playing: false}, ended: true}
-	m.Audio.Player = p
-	_, _ = m.Audio.PollEnd()
+	mountPlayer(m, p)
+	_, _ = core(m).PollEnd()
 	m.Audio.IsPlaying = false
-	if err := m.Audio.SetPlaying(true); err != nil {
+	if err := core(m).SetPlaying(true); err != nil {
 		t.Fatal(err)
 	}
 	if m.advanceQueueAtEnd() == nil {

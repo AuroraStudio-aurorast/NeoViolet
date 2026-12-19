@@ -10,7 +10,6 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/accent"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
 type switchPlayer struct {
@@ -55,7 +54,7 @@ func currentTrackModel() (*Model, *switchPlayer) {
 	current := &switchPlayer{mockPlayer: mockPlayer{
 		path: "current.flac", playing: true, position: 30 * time.Second, duration: 120 * time.Second,
 	}}
-	m.Audio.Player = current
+	mountPlayer(m, current)
 	m.Audio.CurrentSong = "Current song"
 	m.Audio.Artist = "Current artist"
 	m.Audio.Album = "Current album"
@@ -78,12 +77,12 @@ func TestTrackSwitchKeepsCurrentOnLoadFailure(t *testing.T) {
 			m.MediaCtl = ctrl
 
 			_, cmd := dispatcherModel(t, m, LoadTrackMsg{Path: filepath.Join(t.TempDir(), "missing.flac")})
-			if m.Audio.Player != current || current.closeCalled || current.pauseCalled {
+			if core(m).Player != current || current.closeCalled || current.pauseCalled {
 				t.Error("preparing replacement interrupted the current player")
 			}
 			dispatcherModel(t, m, TickMsg{})
 			dispatcherModel(t, m, cmd())
-			if m.Audio.Player != current || current.closeCalled || current.IsPlaying() != playing {
+			if core(m).Player != current || current.closeCalled || current.IsPlaying() != playing {
 				t.Error("failed replacement changed current playback")
 			}
 			if m.Audio.Elapsed != 30*time.Second || m.Audio.Lyrics != oldLyrics || m.Accent != oldAccent {
@@ -109,7 +108,7 @@ func TestTrackSwitchKeepsCurrentOnStartFailure(t *testing.T) {
 			dispatcherModel(t, m, LoadTrackMsg{Path: "next.flac"})
 			candidate := &switchPlayer{playErr: errors.New("cannot start")}
 			dispatcherModel(t, m, AudioLoadedMsg{Player: candidate, Path: "next.flac", Generation: m.loadGeneration})
-			if m.Audio.Player != current || current.closeCalled || current.IsPlaying() != playing {
+			if core(m).Player != current || current.closeCalled || current.IsPlaying() != playing {
 				t.Error("start failure did not retain current player and its playback state")
 			}
 			if !candidate.closeCalled || m.Audio.CurrentSong != "Current song" || current.seekCalled {
@@ -124,10 +123,10 @@ func TestTrackSwitchCommitsOnlyAfterStart(t *testing.T) {
 	calls := []string{}
 	current.name, current.calls = "current", &calls
 	dispatcherModel(t, m, LoadTrackMsg{Path: "next.flac"})
-	m.Audio.SetVolume(0.3)
+	m.setVolume(0.3)
 	candidate := &switchPlayer{name: "next", calls: &calls}
 	candidate.onPlay = func() {
-		if m.Audio.Player != current || current.closeCalled || current.IsPlaying() {
+		if core(m).Player != current || current.closeCalled || current.IsPlaying() {
 			t.Error("handoff did not keep the paused current track available for rollback")
 		}
 	}
@@ -137,7 +136,7 @@ func TestTrackSwitchCommitsOnlyAfterStart(t *testing.T) {
 	if !slices.Equal(calls, []string{"pause current", "play next", "close current"}) {
 		t.Errorf("handoff = %v, want pause current, play next, close current", calls)
 	}
-	if m.Audio.Player != candidate || !m.Audio.IsPlaying || m.Audio.Album != "" || m.Audio.Elapsed != 0 {
+	if core(m).Player != candidate || !m.Audio.IsPlaying || m.Audio.Album != "" || m.Audio.Elapsed != 0 {
 		t.Error("successful switch did not mount candidate and reset old track fields")
 	}
 	if candidate.volume != 0.3 {
@@ -161,7 +160,7 @@ func TestTrackSwitchDiscardsSupersededResults(t *testing.T) {
 	}
 	stale := &switchPlayer{}
 	dispatcherModel(t, m, AudioLoadedMsg{Player: stale, Path: "older.flac", Generation: olderGeneration})
-	if !stale.closeCalled || m.Audio.Player != current || !m.Loading {
+	if !stale.closeCalled || core(m).Player != current || !m.Loading {
 		t.Error("stale success leaked resources or changed current playback")
 	}
 }
@@ -169,7 +168,7 @@ func TestTrackSwitchDiscardsSupersededResults(t *testing.T) {
 func TestTrackSwitchIgnoresStaleStartupFailure(t *testing.T) {
 	m, _ := currentTrackModel()
 	dispatcherModel(t, m, LoadTrackMsg{Path: "next.flac"})
-	msg := loadAudioContext(t.Context(), m.newPlayer, playback.Options{}, filepath.Join(t.TempDir(), "startup.flac"), 0)
+	msg := AudioLoadFailedMsg{Message: "startup failed", Generation: 0}
 	dispatcherModel(t, m, msg)
 	if !m.Loading || m.Error.Visible {
 		t.Error("generation-zero startup failure interrupted a newer load")
@@ -180,7 +179,7 @@ func TestTrackSwitchUnrelatedErrorKeepsLoading(t *testing.T) {
 	m, current := currentTrackModel()
 	dispatcherModel(t, m, LoadTrackMsg{Path: "next.flac"})
 	dispatcherModel(t, m, ErrorMsg{Message: "Invalid path", Timer: 90})
-	if !m.Loading || !m.switchingTrack || m.Audio.Player != current {
+	if !m.Loading || !m.switchingTrack || core(m).Player != current {
 		t.Error("unrelated UI error canceled the pending replacement")
 	}
 }
@@ -191,7 +190,7 @@ func TestTrackSwitchRejectsResultsAfterCleanup(t *testing.T) {
 	m.cleanup()
 	candidate := &switchPlayer{}
 	dispatcherModel(t, m, AudioLoadedMsg{Player: candidate, Path: "next.flac", Generation: m.loadGeneration})
-	if !candidate.closeCalled || m.Audio.Player != nil {
+	if !candidate.closeCalled || core(m).Player != nil {
 		t.Error("load result arriving after shutdown was mounted or leaked")
 	}
 }
@@ -201,17 +200,17 @@ func TestTrackSwitchCancelsPreparedCandidates(t *testing.T) {
 		t.Run(map[bool]string{true: "queued result", false: "still opening"}[queued], func(t *testing.T) {
 			m, current := currentTrackModel()
 			dispatcherModel(t, m, LoadTrackMsg{Path: "next.flac"})
-			load := m.pendingLoad
+			load := core(m).Pending
 			candidate := &switchPlayer{}
 			msg := AudioLoadedMsg{Player: candidate, Path: "next.flac", Generation: m.loadGeneration}
 			if queued {
-				load.deliver(msg)
+				load.Deliver(msg.Player)
 			}
 			dispatcherModel(t, m, LoadTrackMsg{Path: "latest.flac"})
-			if !queued && load.deliver(msg) != nil {
+			if !queued && load.Deliver(msg.Player) {
 				t.Error("canceled load still delivered a result")
 			}
-			if !candidate.closeCalled || current.closeCalled || m.Audio.Player != current {
+			if !candidate.closeCalled || current.closeCalled || core(m).Player != current {
 				t.Error("superseded load leaked its candidate or interrupted current playback")
 			}
 		})
@@ -222,7 +221,7 @@ func TestTrackSwitchCleanupReleasesQueuedCandidate(t *testing.T) {
 	m, _ := currentTrackModel()
 	dispatcherModel(t, m, LoadTrackMsg{Path: "next.flac"})
 	candidate := &switchPlayer{}
-	m.pendingLoad.deliver(AudioLoadedMsg{Player: candidate, Generation: m.loadGeneration})
+	core(m).Pending.Deliver(candidate)
 	m.cleanup()
 	if !candidate.closeCalled {
 		t.Error("shutdown leaked a candidate whose result was never dispatched")
@@ -231,7 +230,7 @@ func TestTrackSwitchCleanupReleasesQueuedCandidate(t *testing.T) {
 
 func TestTrackSwitchKeepsAnimationOnLoadFailure(t *testing.T) {
 	m := animModel(t, animPlainFixture, 100, 30)
-	m.Audio.Player = &mockPlayer{playing: true}
+	mountPlayer(m, &mockPlayer{playing: true})
 	_, cmd := handleLoadTrack(m, LoadTrackMsg{Path: filepath.Join(t.TempDir(), "missing.flac")})
 	if !m.animVisible() || m.Anim.Loading {
 		t.Error("preparing a candidate changed the current animation")
@@ -276,11 +275,11 @@ func TestTrackSwitchImmediatePolicyUnloadsBeforePreparing(t *testing.T) {
 	ctrl := &mockMediaCtl{}
 	m.MediaCtl = ctrl
 	dispatcherModel(t, m, LoadTrackMsg{Path: "next.flac"})
-	if m.Audio.Player != nil || !current.closeCalled || m.Audio.CurrentSong != "" || !m.Loading {
+	if core(m).Player != nil || !current.closeCalled || m.Audio.CurrentSong != "" || !m.Loading {
 		t.Error("immediate policy did not unload the current player before preparation")
 	}
 	dispatcherModel(t, m, AudioLoadFailedMsg{Message: "bad file", Timer: 90, Generation: m.loadGeneration})
-	if m.Audio.Player != nil || m.Audio.CurrentSong != "" || m.Loading {
+	if core(m).Player != nil || m.Audio.CurrentSong != "" || m.Loading {
 		t.Error("immediate policy restored the current player after load failure")
 	}
 	if len(ctrl.updates) == 0 || ctrl.updates[0].HasTrack {
@@ -294,7 +293,7 @@ func TestTrackSwitchDefaultPolicyRetainsCurrentDuringPreparation(t *testing.T) {
 		t.Fatal("default config must use on_success")
 	}
 	dispatcherModel(t, m, LoadTrackMsg{Path: "next.flac"})
-	if m.Audio.Player != current || current.closeCalled {
+	if core(m).Player != current || current.closeCalled {
 		t.Error("default on_success mode interrupted current playback during preparation")
 	}
 }
@@ -307,7 +306,7 @@ func TestTrackSwitchModesShareSuccessfulHandoff(t *testing.T) {
 			dispatcherModel(t, m, LoadTrackMsg{Path: "next.flac"})
 			candidate := &switchPlayer{}
 			dispatcherModel(t, m, AudioLoadedMsg{Player: candidate, Path: "next.flac", Generation: m.loadGeneration})
-			if m.Audio.Player != candidate || !current.closeCalled || m.Loading || !m.Audio.IsPlaying {
+			if core(m).Player != candidate || !current.closeCalled || m.Loading || !m.Audio.IsPlaying {
 				t.Error("mode did not accept successful replacement and release current player")
 			}
 		})
@@ -320,7 +319,7 @@ func TestTrackSwitchImmediatePolicyStartFailureLeavesNoTrack(t *testing.T) {
 	dispatcherModel(t, m, LoadTrackMsg{Path: "next.flac"})
 	candidate := &switchPlayer{playErr: errors.New("cannot start")}
 	dispatcherModel(t, m, AudioLoadedMsg{Player: candidate, Path: "next.flac", Generation: m.loadGeneration})
-	if m.Audio.Player != nil || !candidate.closeCalled || !current.closeCalled || m.Loading {
+	if core(m).Player != nil || !candidate.closeCalled || !current.closeCalled || m.Loading {
 		t.Error("immediate policy did not leave an empty player after start failure")
 	}
 }
@@ -329,7 +328,7 @@ func TestTrackSwitchImmediatePolicyFollowsAnimationAfterAcceptance(t *testing.T)
 	m := animModel(t, animPlainFixture, 100, 30)
 	m.Config.TrackSwitchMode = "immediate"
 	m.Config.Anim.Auto = false
-	m.Audio.Player = &mockPlayer{playing: true}
+	mountPlayer(m, &mockPlayer{playing: true})
 	path := animFixturePath(t, animPlainFixture)
 	dispatcherModel(t, m, LoadTrackMsg{Path: path})
 	if m.animVisible() || m.Anim.Loading {

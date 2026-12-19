@@ -30,7 +30,7 @@ func TestAudioLoadUsesConfiguredPlayer(t *testing.T) {
 	m, old := currentTrackModel()
 	m.Config.SoundfontPath, m.Config.TrackerBackend = "custom.sf2", "gotracker"
 	next := &candidatePlayer{}
-	m.newPlayer = func(opts playback.Options) playback.LoadablePlayer {
+	core(m).Factory = func(opts playback.Options) playback.LoadablePlayer {
 		sf, tracker := opts.SoundfontPath, opts.TrackerBackend
 		if sf != "custom.sf2" || tracker != "gotracker" {
 			t.Fatalf("wrong playback settings %q %q", sf, tracker)
@@ -44,7 +44,7 @@ func TestAudioLoadUsesConfiguredPlayer(t *testing.T) {
 		t.Fatal("prepare must open the requested track without switching playback")
 	}
 	dispatcherModel(t, m, msg)
-	if m.Audio.Player != next || !next.playing || !old.closeCalled || next.ctx.Err() != nil {
+	if core(m).Player != next || !next.playing || !old.closeCalled || next.ctx.Err() != nil {
 		t.Fatal("switch did not transfer ownership of the prepared player")
 	}
 }
@@ -57,14 +57,14 @@ func TestAudioLoadReleasesRejectedPlayer(t *testing.T) {
 			if reason == "failed" {
 				next.openErr = errors.New("unsupported")
 			}
-			m.newPlayer = func(playback.Options) playback.LoadablePlayer { return next }
+			core(m).Factory = func(playback.Options) playback.LoadablePlayer { return next }
 			_, cmd := dispatcherModel(t, m, LoadTrackMsg{Path: "next.other"})
 			msg := cmd()
 			if reason == "superseded" {
 				dispatcherModel(t, m, LoadTrackMsg{Path: "newer.other"})
 			}
 			dispatcherModel(t, m, msg)
-			if !next.closeCalled || next.ctx.Err() == nil || next.playCalled || old.closeCalled || m.Audio.Player != old {
+			if !next.closeCalled || next.ctx.Err() == nil || next.playCalled || old.closeCalled || core(m).Player != old {
 				t.Fatal("rejected candidate leaked or replaced active playback")
 			}
 		})
@@ -91,10 +91,10 @@ func TestAudioLoadStdinUsesConfiguredPlayer(t *testing.T) {
 	}
 	m := setupModel()
 	next := &candidatePlayer{}
-	m.newPlayer = func(playback.Options) playback.LoadablePlayer { return next }
+	core(m).Factory = func(playback.Options) playback.LoadablePlayer { return next }
 	msg := m.startAudioLoad("-")()
-	defer m.pendingLoad.cancel()
-	loaded, ok := msg.(AudioLoadedMsg)
+	defer core(m).Pending.Cancel()
+	loaded, ok := msg.(*playback.Completion)
 	if !ok || loaded.Player != next || loaded.Path != "stdin" || next.path != "stdin" || string(next.data) != "audio bytes" {
 		t.Fatalf("unexpected stdin load: %#v", msg)
 	}

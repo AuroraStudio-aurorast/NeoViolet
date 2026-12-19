@@ -14,6 +14,7 @@ import (
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/accent"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/anim"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/app"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
@@ -83,17 +84,16 @@ var keys = KeyMap{
 	),
 }
 
-// NewModel constructs the application model with the given config.
-func NewModel(filePath string, cfg *config.Config, factory playback.PlayerFactory, seekTo ...time.Duration) *Model {
-	return newModel(filePath, cfg, nil, false, factory, seekTo...)
+// NewModel subscribes to the host's playback engine and borrows its IPC server.
+func NewModel(filePath string, cfg *config.Config, server *ipc.Server, engine *playback.Engine, seek time.Duration) *Model {
+	m := newModel(filePath, cfg, engine)
+	m.ipcServer = server
+	m.events = engine.Subscribe()
+	m.pendingSeek = seek
+	return m
 }
 
-// NewModelWithIPC shares the startup host's session and input/event owner.
-func NewModelWithIPC(filePath string, cfg *config.Config, server *ipc.Server, factory playback.PlayerFactory, seekTo ...time.Duration) *Model {
-	return newModel(filePath, cfg, server, true, factory, seekTo...)
-}
-
-func newModel(filePath string, cfg *config.Config, server *ipc.Server, managed bool, factory playback.PlayerFactory, seekTo ...time.Duration) *Model {
+func newModel(filePath string, cfg *config.Config, driver playback.Driver) *Model {
 	if cfg == nil {
 		cfg = &config.Config{}
 	}
@@ -139,10 +139,10 @@ func newModel(filePath string, cfg *config.Config, server *ipc.Server, managed b
 	}
 
 	m := &Model{
-		newPlayer: factory,
-		pages:     newPageState(),
+		driver: driver,
+		pages:  newPageState(),
 		Audio: &AudioState{
-			Session:    playback.Session{Volume: cfg.DefaultVolume},
+			Snapshot:   playback.Snapshot{Volume: cfg.DefaultVolume},
 			ShowLyrics: true,
 		},
 		UI: &State{
@@ -172,10 +172,6 @@ func newModel(filePath string, cfg *config.Config, server *ipc.Server, managed b
 	m.DesktopLyricsEnabled = cfg.DesktopLyrics.Enabled
 	m.pages.initSettings(*cfg)
 
-	if len(seekTo) > 0 && seekTo[0] > 0 {
-		m.pendingSeek = seekTo[0]
-	}
-
 	// Online lyric fetch state: session cache + persisted provider cooldown.
 	m.fetchCache = fetch.NewCache()
 	if dir, err := config.CacheDir(); err == nil {
@@ -189,21 +185,8 @@ func newModel(filePath string, cfg *config.Config, server *ipc.Server, managed b
 		m.fetchRateLimit = fetch.NewRateLimit()
 	}
 
-	// Initialize IPC server for bidirectional GUI communication.
-	// Only start when running inside neoviolet-gui (not a standard terminal).
-	// The GUI sets TERM_PROGRAM=neoviolet-gui as the terminal emulator name.
-	m.ipcServer, m.ipcManaged = server, managed
 	m.guiHosted = os.Getenv("TERM_PROGRAM") == "neoviolet-gui"
-	if m.guiHosted && !managed {
-		if srv, err := ipc.NewServer(); err != nil {
-			logger.Warn("IPC server init failed", "err", err)
-		} else {
-			m.ipcServer = srv
-		}
-	} else if !managed {
-		logger.Debug("Not running inside neoviolet-gui, IPC disabled")
-	}
-
+	m.configurePlayback()
 	// Load persisted command history
 	loadHistory(m)
 
@@ -216,7 +199,7 @@ func newModel(filePath string, cfg *config.Config, server *ipc.Server, managed b
 
 // Init returns the initial commands for the Bubble Tea program.
 func (m *Model) Init() tea.Cmd {
-	cmds := []tea.Cmd{m.rescanLibrary(), m.loadPlaylists()}
+	cmds := []tea.Cmd{m.waitPlayback(), m.rescanLibrary(), m.loadPlaylists()}
 
 	if blinkCmd, ok := textinput.Blink().(tea.Cmd); ok {
 		cmds = append(cmds, blinkCmd)
@@ -228,9 +211,6 @@ func (m *Model) Init() tea.Cmd {
 		cmds = append(cmds, m.startAudioLoad(path))
 	}
 
-	if m.ipcServer != nil {
-		cmds = append(cmds, m.waitIPC())
-	}
 	cmds = append(cmds, tea.Tick(time.Second/time.Duration(m.Config.TickRate), func(_ time.Time) tea.Msg {
 		return TickMsg{}
 	}))
@@ -264,15 +244,8 @@ func (m *Model) View() tea.View {
 
 // Helper methods
 func (m *Model) togglePlayback() {
-	if rewind := m.pendingRewind(); rewind != nil {
-		rewind.play = !rewind.play
-		return
-	}
-	if m.Audio.Player == nil {
-		return
-	}
-	if err := m.Audio.SetPlaying(!m.Audio.Player.IsPlaying()); err != nil {
-		m.Error.Set(err.Error(), m.Config.Error.Duration)
+	if m.hasAudioTrack() {
+		m.control(playback.Command{Kind: playback.Toggle})
 	}
 }
 
@@ -292,19 +265,17 @@ func (m *Model) cleanup() {
 	m.flushDeferredPlaybackPreferences()
 	m.exiting = true
 	m.cancelLyricRequest()
-	m.cancelRewind()
-	m.pendingLoad.cancel()
-	m.pendingLoad = nil
-	logger.Debug("Cleanup: closing player")
-	m.Audio.Close()
+	if m.events != nil {
+		m.events.Close()
+	}
+	if m.driver != nil {
+		m.driver.Close()
+	}
 	if m.MediaCtl != nil {
 		logger.Debug("Cleanup: closing media controller")
 		_ = m.MediaCtl.Close()
 	}
-	if m.ipcServer != nil {
-		logger.Debug("Cleanup: closing IPC server")
-		m.ipcServer.Close()
-	}
+
 }
 
 // isGUI returns true when the TUI is running inside the neoviolet-gui
@@ -317,46 +288,25 @@ func (m *Model) isGUI() bool {
 
 // buildPlayState builds a mediactl.PlayState from the current audio state.
 func (m *Model) buildPlayState() mediactl.PlayState {
-	var cover image.Image
-	if m.Audio.Player != nil {
-		cover = m.Audio.Player.CoverImage()
-	} else if rewind := m.pendingRewind(); rewind != nil {
-		cover = rewind.cover
-	}
-	mode := m.playbackMode()
-	return mediactl.PlayState{
-		RepeatOne: mode == config.PlaybackRepeatOne,
-		Shuffle:   mode == config.PlaybackShuffle,
-		Title:     m.Audio.CurrentSong,
-		Artist:    m.Audio.Artist,
-		Album:     m.Audio.Album,
-		Duration:  m.Audio.Duration,
-		Position:  m.Audio.Elapsed,
-		Playing:   m.Audio.IsPlaying,
-		Volume:    m.Audio.Volume,
-		HasTrack:  m.hasAudioTrack(),
-		Cover:     cover,
-	}
+	return app.MediaState(m.presentation())
 }
-
 func (m *Model) adjustVolume(delta float64) {
 	m.setVolume(m.Audio.Volume + delta)
 }
 
 func (m *Model) updatePlaybackState() tea.Cmd {
-	m.Audio.UpdatePosition()
+	m.sampleClock()
 	m.Audio.UpdateLyricIndex()
 	// The marquee only exists in the one_line footer row; with the panel shown
 	// there is nothing to scroll, so skip the bookkeeping entirely.
 	if plan := m.layoutPlan(); plan.LyricMode == lyricModeOneLine {
 		m.Audio.AdvanceLyricScroll(m.Config.Lyrics.ScrollSpeed, plan.OneLineLyricWidth)
 	}
-	return tea.Batch(m.Components.ProgressBar.SetPercent(m.Audio.Progress), m.advanceQueueAtEnd())
+	return m.Components.ProgressBar.SetPercent(m.Audio.Progress)
 }
 
-func loadAccentCmd(player playback.Player, generation int) tea.Cmd {
+func loadAccentCmd(img image.Image, generation int) tea.Cmd {
 	return func() tea.Msg {
-		img := player.CoverImage()
 		if img == nil {
 			return AccentApplyMsg{Generation: generation}
 		}

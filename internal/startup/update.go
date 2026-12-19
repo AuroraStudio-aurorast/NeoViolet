@@ -2,6 +2,7 @@ package startup
 
 import (
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ui"
@@ -11,16 +12,6 @@ import (
 // Update serializes setup, IPC and player events in the same Bubble Tea loop.
 func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	if m.closed {
-		if loaded, ok := message.(ui.AudioLoadedMsg); ok {
-			// Let the player discard any prepared audio using its existing ownership path.
-			if m.player != nil {
-				m.player.Update(loaded)
-			} else if loaded.Player != nil {
-				if err := loaded.Player.Close(); err != nil {
-					logger.Debug("Discard late startup audio", "err", err)
-				}
-			}
-		}
 		if ready, ok := message.(ui.MediaCtlReadyMsg); ok && ready.Controller != nil {
 			if err := ready.Controller.Close(); err != nil {
 				logger.Debug("Discard late media controller", "err", err)

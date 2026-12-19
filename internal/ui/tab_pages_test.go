@@ -81,7 +81,7 @@ func TestIdleTabPageActionsDoNotStartPlaybackOrPersistConfig(t *testing.T) {
 		pageKey(m, tea.KeyEscape, "")
 	}
 	after, _ := json.Marshal(m.Config)
-	if string(before) != string(after) || m.Audio.Player != nil || m.pendingLoad != nil {
+	if string(before) != string(after) || core(m).Player != nil || core(m).Pending != nil {
 		t.Fatal("sample action touched real configuration or playback")
 	}
 }

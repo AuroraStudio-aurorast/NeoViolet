@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 )
 
@@ -34,7 +35,7 @@ func TestBlockedRewindOwnership(t *testing.T) {
 			m.Config.TrackSwitchMode = config.TrackSwitchOnSuccess
 			p := &blockedRewindPlayer{entered: make(chan struct{}), resume: make(chan struct{})}
 			p.ended = true
-			m.Audio.Player = p
+			mountPlayer(m, p)
 			rewind := m.advanceQueueAtEnd()
 			if rewind == nil {
 				t.Fatal("missing rewind")
@@ -55,13 +56,13 @@ func TestBlockedRewindOwnership(t *testing.T) {
 				if action == "switch" {
 					acceptQueueLoad(t, m)
 				} else {
-					m.Update(AudioLoadFailedMsg{Generation: m.loadGeneration, Message: "unavailable", Timer: 90})
+					deliver(m, AudioLoadFailedMsg{Generation: m.loadGeneration, Message: "unavailable", Timer: 90})
 				}
 			}
 			if !timeout.Stop() {
 				t.Fatal("UI waited for Seek")
 			}
-			selected := m.Audio.Player
+			selected := core(m).Player
 			if p.closes.Load() != 0 {
 				t.Error("closed player during Seek")
 			}
@@ -69,16 +70,16 @@ func TestBlockedRewindOwnership(t *testing.T) {
 			select {
 			case msg := <-result:
 				if msg != nil {
-					m.Update(msg)
+					deliver(m, msg)
 				}
 			case <-time.After(2 * time.Second):
 				t.Fatal("rewind did not return")
 			}
 			if action == "failed switch" {
-				if p.closes.Load() != 0 || m.Audio.Player != p || !p.IsPlaying() {
+				if p.closes.Load() != 0 || core(m).Player != p || !p.IsPlaying() {
 					t.Fatal("failed switch lost the original player")
 				}
-			} else if p.closes.Load() != 1 || m.Audio.Player != selected {
+			} else if p.closes.Load() != 1 || core(m).Player != selected {
 				t.Fatal("late rewind changed the player or closed it incorrectly")
 			}
 		})

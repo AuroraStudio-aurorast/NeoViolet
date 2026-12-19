@@ -5,7 +5,9 @@ import (
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playlist"
 )
 
@@ -75,12 +77,7 @@ func (m *Model) playSavedPlaylist(index int) tea.Cmd {
 		m.Info.Set("This playlist is empty; A adds the session queue", 90)
 		return nil
 	}
-	entries := make([]queueEntry, 0, len(list.Tracks))
-	for _, track := range list.Tracks {
-		entries = append(entries, m.newQueueEntry(track))
-	}
-	index = max(0, min(index, len(entries)-1))
-	return m.requestQueueLoad(entries[index], entries, true)
+	return m.selectTracks(list.Tracks, index)
 }
 func (m *Model) appendSavedPlaylist() {
 	if m.queueIntent != nil && m.queueIntent.Replace && m.queueIntent.Generation == m.loadGeneration {
@@ -94,8 +91,9 @@ func (m *Model) appendSavedPlaylist() {
 	if list == nil {
 		return
 	}
-	for _, track := range list.Tracks {
-		m.appendQueue(track)
+	if r := m.send(playback.Command{Kind: playback.Append, Tracks: list.Tracks}); r.Err != nil {
+		m.Error.Set(r.Err.Error(), 120)
+		return
 	}
 	m.Info.Set(fmt.Sprintf("Appended %d tracks to session queue", len(list.Tracks)), 90)
 }

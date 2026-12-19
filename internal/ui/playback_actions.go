@@ -1,9 +1,15 @@
 package ui
 
+import (
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
+)
+
 // setVolume keeps all input paths consistent with keyboard volume changes.
 func (m *Model) setVolume(volume float64) {
 	before := m.Audio.Volume
-	m.Audio.SetVolume(volume)
+	if err := m.send(playback.Command{Kind: playback.SetVolume, Volume: volume}).Err; err != nil {
+		return
+	}
 	if m.Audio.Volume != before {
 		m.volumeRevision++
 	}

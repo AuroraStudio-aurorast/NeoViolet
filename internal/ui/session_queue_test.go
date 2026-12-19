@@ -18,7 +18,7 @@ func TestQueueAppendAfterRemovingPlayingTailCanAdvance(t *testing.T) {
 			m.appendQueue(appended)
 			var cmd tea.Cmd
 			if eof {
-				m.Audio.Player = &endedPlayer{ended: true}
+				mountPlayer(m, &endedPlayer{ended: true})
 				m.Audio.IsPlaying = true
 				cmd = m.advanceQueueAtEnd()
 			} else {

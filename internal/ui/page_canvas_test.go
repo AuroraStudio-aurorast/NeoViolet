@@ -29,7 +29,7 @@ func TestPageSamplesLeaveTransportUntouched(t *testing.T) {
 	m := setupModel()
 	m.UI.Focus = FocusContent
 	player := &mockPlayer{playing: true, volume: .4}
-	m.Audio.Player = player
+	mountPlayer(m, player)
 	m.Audio.Volume = .4
 	m.Audio.IsPlaying = true
 	for tab := range 3 {

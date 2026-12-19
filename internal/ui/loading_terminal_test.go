@@ -37,9 +37,9 @@ func TestLoadingResultsEraseOnlyTheStartupLine(t *testing.T) {
 			m.Loading, m.switchingTrack = true, !startup
 			output := captureLoadingTerminalWrites(t, func() {
 				if failed {
-					handleAudioLoadFailed(m, AudioLoadFailedMsg{Message: "cannot open audio", Timer: 30})
+					deliver(m, AudioLoadFailedMsg{Message: "cannot open audio", Timer: 30})
 				} else {
-					handleAudioLoaded(m, AudioLoadedMsg{Player: &mockPlayer{}, Path: "/track.flac"})
+					deliver(m, AudioLoadedMsg{Player: &mockPlayer{}, Path: "/track.flac"})
 				}
 			})
 			erases := strings.Contains(output, "\x1b[2K\r")

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/mediactl"
 )
@@ -43,7 +44,7 @@ func TestRepeatOneRestartsAtEOFWithoutReplacingQueue(t *testing.T) {
 	m := loadedModeQueue(t, config.PlaybackRepeatOne)
 	id, generation := m.session.Current, m.loadGeneration
 	p := &repeatingPlayer{endedPlayer: endedPlayer{ended: true}}
-	m.Audio.Player = p
+	mountPlayer(m, p)
 	if cmd := m.advanceQueueAtEnd(); cmd != nil {
 		t.Fatal("seekable repeat unnecessarily reloaded the track")
 	}
@@ -82,14 +83,14 @@ func TestRepeatOneManualKeysStillNavigate(t *testing.T) {
 func TestRepeatOneSeekFailureReloadsSameEntry(t *testing.T) {
 	m := loadedModeQueue(t, config.PlaybackRepeatOne)
 	id := m.session.Current
-	m.Audio.Player = &repeatingPlayer{endedPlayer: endedPlayer{ended: true}, seekError: errors.New("not seekable")}
+	mountPlayer(m, &repeatingPlayer{endedPlayer: endedPlayer{ended: true}, seekError: errors.New("not seekable")})
 	if m.advanceQueueAtEnd() == nil || m.queueIntent.Entry != id || m.queueIntent.Replace {
 		t.Fatal("repeat fallback did not reload the same entry")
 	}
 	if m.advanceQueueAtEnd() != nil {
 		t.Fatal("repeat started a second load while loading")
 	}
-	_, _ = m.Update(AudioLoadFailedMsg{Generation: m.loadGeneration, Message: "unavailable", Timer: 90})
+	_, _ = deliver(m, AudioLoadFailedMsg{Generation: m.loadGeneration, Message: "unavailable", Timer: 90})
 	if m.advanceQueueAtEnd() != nil || !m.Error.Visible {
 		t.Fatal("failed repeat entered an automatic retry loop")
 	}
@@ -99,14 +100,14 @@ func TestRepeatOneErrorsAndDetachedTrackDoNotLoop(t *testing.T) {
 	t.Run("decoder error", func(t *testing.T) {
 		m := loadedModeQueue(t, config.PlaybackRepeatOne)
 		p := &repeatingPlayer{endedPlayer: endedPlayer{ended: true, err: errors.New("decoder failed")}}
-		m.Audio.Player = p
+		mountPlayer(m, p)
 		if m.advanceQueueAtEnd() != nil || p.seekCalled || !m.Error.Visible {
 			t.Fatal("decoder error was treated as a natural completion")
 		}
 	})
 	t.Run("play failure", func(t *testing.T) {
 		m := loadedModeQueue(t, config.PlaybackRepeatOne)
-		m.Audio.Player = &repeatingPlayer{endedPlayer: endedPlayer{ended: true}, playError: errors.New("cannot play")}
+		mountPlayer(m, &repeatingPlayer{endedPlayer: endedPlayer{ended: true}, playError: errors.New("cannot play")})
 		if m.advanceQueueAtEnd() != nil || !m.Error.Visible || m.Audio.IsPlaying {
 			t.Fatal("repeat start failure was not reported")
 		}
@@ -115,7 +116,7 @@ func TestRepeatOneErrorsAndDetachedTrackDoNotLoop(t *testing.T) {
 		m := loadedModeQueue(t, config.PlaybackRepeatOne)
 		m.removeQueueEntry()
 		p := &repeatingPlayer{endedPlayer: endedPlayer{ended: true}}
-		m.Audio.Player = p
+		mountPlayer(m, p)
 		if m.advanceQueueAtEnd() == nil || p.seekCalled || m.queueIntent.Entry != m.session.Entries[0].ID {
 			t.Fatal("repeat resurrected a removed entry instead of advancing")
 		}

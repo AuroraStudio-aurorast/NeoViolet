@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"fmt"
 	"time"
 
 	"charm.land/bubbles/v2/progress"
@@ -10,6 +9,7 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/anim"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
 func updateDispatcher(m *Model, msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -53,13 +53,8 @@ func updateDispatcher(m *Model, msg tea.Msg) (tea.Model, tea.Cmd) {
 		return handleSeek(m, msg)
 	case ErrorMsg:
 		return handleError(m, msg)
-	case AudioLoadFailedMsg:
-		return handleAudioLoadFailed(m, msg)
-	case AudioLoadedMsg:
-		return handleAudioLoaded(m, msg)
-	case repeatRewoundMsg:
-		m.finishRepeatRewind(msg)
-		return m, nil
+	case playback.Result:
+		return m, tea.Batch(m.playbackEvent(msg), m.waitPlayback())
 	case AccentApplyMsg:
 		return handleAccentApply(m, msg)
 	case MediaCtlMsg:
@@ -171,33 +166,11 @@ func handleVolume(m *Model, msg VolumeMsg) (tea.Model, tea.Cmd) {
 }
 
 func handleSeek(m *Model, msg SeekMsg) (tea.Model, tea.Cmd) {
-	if m.Audio.Player == nil {
-		return m, nil
+	if m.Audio.HasPlayer() {
+		m.seek(msg.Position, msg.Relative)
 	}
-
-	currentPos := m.Audio.Player.Position()
-	var newPos time.Duration
-	if msg.Relative {
-		newPos = currentPos + msg.Position
-	} else {
-		newPos = msg.Position
-	}
-
-	if newPos < 0 {
-		newPos = 0
-	}
-	if newPos > m.Audio.Duration {
-		newPos = m.Audio.Duration
-	}
-
-	logger.Debug("Seek", "from", currentPos, "to", newPos)
-	if err := m.Audio.SeekPlayer(newPos); err != nil {
-		m.Error.Set(fmt.Sprintf("Seek failed: %v", err), 120)
-	}
-
 	return m, nil
 }
-
 func handleError(m *Model, msg ErrorMsg) (tea.Model, tea.Cmd) {
 	m.Error.Set(msg.Message, msg.Timer)
 	return m, nil

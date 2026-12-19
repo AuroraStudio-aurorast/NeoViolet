@@ -7,11 +7,14 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/mediactl"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ui"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ui/wizard"
 )
@@ -22,7 +25,7 @@ type settingsSaved struct {
 	Err    error
 }
 
-// Model owns startup phases; the embedded player continues owning all playback state.
+// Model owns startup phases; the engine owns playback after activation.
 type Model struct {
 	server                *ipc.Server
 	session               uint64
@@ -81,7 +84,11 @@ func (m *Model) activate(cfg *config.Config) {
 	if m.path == "" && m.deferredLoad != nil {
 		m.path = m.deferredLoad.Path
 	}
-	m.player = ui.NewModelWithIPC(m.path, cfg, m.server, audio.NewBeepPlayer, m.seek)
+	engine := playback.NewEngine(&playback.Controller{
+		Factory: audio.NewBeepPlayer, Input: media.ReadStdin,
+		Session: playback.Session{Volume: cfg.DefaultVolume},
+	})
+	m.player = ui.NewModel(m.path, cfg, m.server, engine, m.seek)
 	m.player.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
 	if m.controller != nil {
 		m.player.Update(ui.MediaCtlReadyMsg{Controller: m.controller})

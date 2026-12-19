@@ -7,9 +7,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
-
 	"github.com/WhatDamon/go-nvaa-codec/player"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/accent"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/anim"
@@ -274,7 +273,7 @@ func TestAnimationWarningSpaceControlsMusicWithoutApproving(t *testing.T) {
 			runAnim(m, invocation{})
 		}
 		player := &mockPlayer{}
-		m.Audio.Player = player
+		mountPlayer(m, player)
 		held, gated := m.Anim.Held(), m.Anim.Gated()
 		handleNormalModeKeyPress(m, tea.KeyPressMsg{Code: ' ', Text: " "})
 		if !player.IsPlaying() {

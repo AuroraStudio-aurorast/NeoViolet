@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playlist"
@@ -153,7 +154,7 @@ func TestSessionEffectsAreBoundedAndResetLocally(t *testing.T) {
 		t.Fatal("sample pan exceeded its channel range")
 	}
 	pageKey(m, 'r', "r")
-	if m.pages.effects.Pan != 0 || m.Audio.Player != nil {
+	if m.pages.effects.Pan != 0 || core(m).Player != nil {
 		t.Fatal("reset did not remain a presentation operation")
 	}
 }

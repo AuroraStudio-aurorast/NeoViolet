@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/mediactl"
@@ -236,7 +237,7 @@ func TestShuffleRoundsDoNotRepeatOrReorderQueue(t *testing.T) {
 		for i := range len(original) {
 			id := m.session.Current
 			if round > 0 || i > 0 {
-				m.Audio.Player = &endedPlayer{ended: true}
+				mountPlayer(m, &endedPlayer{ended: true})
 				if m.advanceQueueAtEnd() == nil {
 					t.Fatal("shuffle EOF stopped before selecting another entry")
 				}
@@ -294,7 +295,7 @@ func TestShuffleRapidNextAndFailureDoNotCommitSkippedHistory(t *testing.T) {
 			}
 			target := m.queueIntent.Entry
 			stale := &mockPlayer{}
-			_, _ = m.Update(AudioLoadedMsg{Player: stale, Generation: oldGeneration})
+			_, _ = deliver(m, AudioLoadedMsg{Player: stale, Generation: oldGeneration})
 			if !stale.closeCalled || m.queueIntent.Entry != target {
 				t.Fatal("stale load changed the pending random selection")
 			}
@@ -313,7 +314,7 @@ func TestShuffleRapidNextAndFailureDoNotCommitSkippedHistory(t *testing.T) {
 		first := m.session.Current
 		m.stepQueue(1)
 		failed := m.queueIntent.Entry
-		_, _ = m.Update(AudioLoadFailedMsg{Generation: m.loadGeneration, Message: "failed", Timer: 90})
+		_, _ = deliver(m, AudioLoadFailedMsg{Generation: m.loadGeneration, Message: "failed", Timer: 90})
 		if m.session.Current != first || m.stepQueue(-1) != nil {
 			t.Fatal("failed request modified accepted history")
 		}
@@ -364,7 +365,7 @@ func TestShuffleDuplicatePathsRemainSeparateEntries(t *testing.T) {
 	pageKey(m, tea.KeyEnter, "")
 	acceptQueueLoad(t, m)
 	first := m.session.Current
-	if next := shuffleNext(t, m); next == first || m.Audio.Player.Path() != m.session.Entries[0].Track.Path {
+	if next := shuffleNext(t, m); next == first || core(m).Player.Path() != m.session.Entries[0].Track.Path {
 		t.Fatal("shuffle collapsed distinct queue entries sharing a file path")
 	}
 }

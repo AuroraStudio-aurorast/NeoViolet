@@ -45,9 +45,11 @@ func (m *mockPlayer) CoverImage() image.Image { return nil }
 
 func TestAudioState_SeekRelative(t *testing.T) {
 	mp := &mockPlayer{position: 60 * time.Second, duration: 120 * time.Second}
-	a := &AudioState{Session: playback.Session{Player: mp, Duration: 120 * time.Second}}
+	a := setupModel()
+	mountPlayer(a, mp)
 
-	got := a.SeekRelative(30 * time.Second)
+	a.seek(30*time.Second, true)
+	got := a.Audio.Elapsed
 
 	if got != 90*time.Second {
 		t.Errorf("SeekRelative = %v, want 90s", got)
@@ -59,9 +61,11 @@ func TestAudioState_SeekRelative(t *testing.T) {
 
 func TestAudioState_SeekRelative_ClampNeg(t *testing.T) {
 	mp := &mockPlayer{position: 10 * time.Second, duration: 120 * time.Second}
-	a := &AudioState{Session: playback.Session{Player: mp, Duration: 120 * time.Second}}
+	a := setupModel()
+	mountPlayer(a, mp)
 
-	got := a.SeekRelative(-30 * time.Second)
+	a.seek(-30*time.Second, true)
+	got := a.Audio.Elapsed
 
 	if got != 0 {
 		t.Errorf("SeekRelative = %v, want 0", got)
@@ -70,9 +74,11 @@ func TestAudioState_SeekRelative_ClampNeg(t *testing.T) {
 
 func TestAudioState_SeekRelative_ClampOver(t *testing.T) {
 	mp := &mockPlayer{position: 110 * time.Second, duration: 120 * time.Second}
-	a := &AudioState{Session: playback.Session{Player: mp, Duration: 120 * time.Second}}
+	a := setupModel()
+	mountPlayer(a, mp)
 
-	got := a.SeekRelative(30 * time.Second)
+	a.seek(30*time.Second, true)
+	got := a.Audio.Elapsed
 
 	if got != 120*time.Second {
 		t.Errorf("SeekRelative = %v, want 120s", got)
@@ -80,8 +86,9 @@ func TestAudioState_SeekRelative_ClampOver(t *testing.T) {
 }
 
 func TestAudioState_SeekRelative_NilPlayer(t *testing.T) {
-	a := &AudioState{}
-	got := a.SeekRelative(10 * time.Second)
+	a := setupModel()
+	a.seek(10*time.Second, true)
+	got := a.Audio.Elapsed
 	if got != 0 {
 		t.Errorf("SeekRelative = %v, want 0", got)
 	}
@@ -89,22 +96,23 @@ func TestAudioState_SeekRelative_NilPlayer(t *testing.T) {
 
 func TestAudioState_TogglePlayback(t *testing.T) {
 	mp := &mockPlayer{playing: true}
-	a := &AudioState{Session: playback.Session{Player: mp}}
+	a := setupModel()
+	mountPlayer(a, mp)
 
-	a.TogglePlayback()
-	if mp.playing || a.IsPlaying {
+	a.togglePlayback()
+	if mp.playing || a.Audio.IsPlaying {
 		t.Error("expected playing=false after toggle")
 	}
 
-	a.TogglePlayback()
-	if !mp.playing || !a.IsPlaying {
+	a.togglePlayback()
+	if !mp.playing || !a.Audio.IsPlaying {
 		t.Error("expected playing=true after toggle again")
 	}
 }
 
 func TestAudioState_TogglePlayback_NilPlayer(_ *testing.T) {
-	a := &AudioState{}
-	a.TogglePlayback() // should not panic
+	a := setupModel()
+	a.togglePlayback() // should not panic
 }
 
 func TestAudioState_UpdateLyricIndex(t *testing.T) {
@@ -114,7 +122,7 @@ func TestAudioState_UpdateLyricIndex(t *testing.T) {
 			{Time: 3000 * time.Millisecond, Text: "line two"},
 		},
 	}
-	a := &AudioState{Lyrics: ld, Session: playback.Session{Elapsed: 2000 * time.Millisecond}}
+	a := &AudioState{Lyrics: ld, Snapshot: playback.Snapshot{Elapsed: 2000 * time.Millisecond}}
 
 	a.UpdateLyricIndex()
 

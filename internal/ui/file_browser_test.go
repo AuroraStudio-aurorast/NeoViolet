@@ -57,7 +57,7 @@ func TestFileBrowserCancelIgnoresLateResults(t *testing.T) {
 	cmd := m.openFileBrowser("audio", -1, browserFixture(t))
 	pageKey(m, tea.KeyEscape, "")
 	_, _ = m.Update(cmd())
-	if m.pages.browser != nil || m.Audio.Player != nil || m.Loading {
+	if m.pages.browser != nil || core(m).Player != nil || m.Loading {
 		t.Fatal("late read reopened canceled browser or loaded audio")
 	}
 }
@@ -108,7 +108,7 @@ func TestFileBrowserSelectionUsesExistingTrackSwitchPolicy(t *testing.T) {
 	dir := browserFixture(t)
 	m.UI.ActiveTab = 0
 	player := &mockPlayer{playing: true}
-	m.Audio.Player = player
+	mountPlayer(m, player)
 	m.Audio.IsPlaying = true
 	browserResult(t, m, m.openFileBrowser("audio", -1, dir))
 	for i, e := range m.pages.browser.entries {
@@ -118,19 +118,19 @@ func TestFileBrowserSelectionUsesExistingTrackSwitchPolicy(t *testing.T) {
 	}
 	cmd := pageKey(m, tea.KeyEnter, "")
 	_, load := m.Update(cmd())
-	if load == nil || !m.Loading || m.pendingLoad == nil || m.Audio.Player != player || player.closeCalled {
+	if load == nil || !m.Loading || core(m).Pending == nil || core(m).Player != player || player.closeCalled {
 		t.Fatal("browser bypassed asynchronous on-success replacement")
 	}
-	m.pendingLoad.cancel()
+	core(m).Pending.Cancel()
 }
 func TestFileBrowserCancelPreservesCurrentTrackAndFont(t *testing.T) {
 	m := wiredSettingsModel(t)
 	m.Config.SoundfontPath = "unchanged.sf2"
 	player := &mockPlayer{playing: true}
-	m.Audio.Player = player
+	mountPlayer(m, player)
 	browserResult(t, m, m.openFileBrowser("soundfont", settingIndex(m, "MIDI SoundFont"), browserFixture(t)))
 	pageKey(m, tea.KeyEscape, "")
-	if m.pages.dirty || m.Config.SoundfontPath != "unchanged.sf2" || m.Audio.Player != player || player.closeCalled || m.pages.browser != nil {
+	if m.pages.dirty || m.Config.SoundfontPath != "unchanged.sf2" || core(m).Player != player || player.closeCalled || m.pages.browser != nil {
 		t.Fatal("cancel modified current audio or preferences")
 	}
 }
@@ -158,7 +158,7 @@ func TestOpenAcceptsValidHTTPAudioURLsWithoutStartingNetworkInUpdate(t *testing.
 	if cmd == nil || !m.Loading || m.Error.Visible {
 		t.Fatal("URL did not enter existing background loading path")
 	}
-	m.pendingLoad.cancel()
+	core(m).Pending.Cancel()
 	for _, bad := range []string{"http:///track.flac", "https://", "ftp://example.com/audio.flac"} {
 		if validOpenLocation(bad) {
 			t.Errorf("invalid location accepted: %s", bad)

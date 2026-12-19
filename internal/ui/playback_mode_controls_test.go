@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 )
 
@@ -194,11 +195,11 @@ func TestPlaybackModeExplicitCurrentModeSupersedesPendingSettings(t *testing.T) 
 
 func TestPlaybackModeChangePreservesPlaybackAndResetsShuffle(t *testing.T) {
 	m := loadedModeQueue(t, config.PlaybackOrder)
-	p := m.Audio.Player
+	p := core(m).Player
 	p.Pause()
 	id := m.session.Current
 	modeCommand(t, m, "mode shuffle")
-	if m.Audio.Player != p || p.IsPlaying() || m.session.Current != id {
+	if core(m).Player != p || p.IsPlaying() || m.session.Current != id {
 		t.Fatal("changing mode replaced or resumed the current track")
 	}
 	shuffleNext(t, m)

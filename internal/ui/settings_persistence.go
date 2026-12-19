@@ -8,9 +8,11 @@ import (
 
 	"charm.land/bubbles/v2/progress"
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
 type configSaveJob struct {
@@ -150,7 +152,7 @@ func (m *Model) finishSettingsSave(msg configSavedMsg) tea.Cmd {
 	if m.volumeRevision != msg.job.volumeRevision {
 		cfg.DefaultVolume = m.Audio.Volume
 	} else if msg.job.changed["default_volume"] {
-		m.Audio.SetVolume(cfg.DefaultVolume)
+		m.send(playback.Command{Kind: playback.SetVolume, Volume: cfg.DefaultVolume})
 	}
 	m.applySavedSettings(cfg, msg.job.changed)
 	if msg.job.preserveDraft {
@@ -189,7 +191,7 @@ func (m *Model) finishSettingsSave(msg configSavedMsg) tea.Cmd {
 		cmds = append(cmds, m.rescanLibrary())
 	}
 	if msg.job.changed["accent.auto_accent"] && cfg.Accent.IsEnabled() && m.Audio.HasPlayer() {
-		cmds = append(cmds, loadAccentCmd(m.Audio.Player, m.activeGeneration))
+		cmds = append(cmds, loadAccentCmd(m.Audio.Cover, m.activeGeneration))
 	}
 	if msg.job.changed["lyrics.enabled"] && cfg.Lyrics.Enabled && m.Audio.HasPlayer() && m.Audio.Lyrics == nil {
 		cmds = append(cmds, m.loadSettingsLyrics())
@@ -208,10 +210,8 @@ func (m *Model) flushSettingsSave() {
 	}
 }
 func (m *Model) applySavedSettings(cfg config.Config, changed map[string]bool) {
-	if cfg.PlaybackMode != m.Config.PlaybackMode {
-		m.resetShuffle()
-	}
 	*m.Config = cfg
+	m.configurePlayback()
 	if changed["desktop_lyrics.enabled"] {
 		m.setDesktopLyricsEnabled(cfg.DesktopLyrics.Enabled)
 		if m.ipcServer != nil && !m.ipcPreferences {

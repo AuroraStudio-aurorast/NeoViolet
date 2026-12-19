@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/accent"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
@@ -308,7 +309,7 @@ func TestSettingsEnablingLyricsLoadsCurrentSidecar(t *testing.T) {
 	if err := os.WriteFile(strings.TrimSuffix(path, ".flac")+".lrc", []byte("[00:00.00]Current track lyric\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	m.Audio.Player = &mockPlayer{path: path}
+	mountPlayer(m, &mockPlayer{path: path})
 	m.pages.cursors[3] = settingIndex(m, "Show lyrics")
 	pageKey(m, tea.KeyEnter, "")
 	cmd := pageKey(m, 's', "s")
@@ -335,7 +336,7 @@ func TestSettingsDisabledDefaultStillAllowsManualOnlineLyrics(t *testing.T) {
 	m.Audio.ShowLyrics = false
 	m.Audio.CurrentSong = "Song"
 	m.Audio.Artist = "Artist"
-	m.Audio.Player = &mockPlayer{}
+	mountPlayer(m, &mockPlayer{})
 	_, cmd := executeLrcCommand(m, []string{"lrc", "switch", "online"})
 	if cmd == nil {
 		t.Fatal("manual request was blocked by saved default")
@@ -347,7 +348,7 @@ func TestSettingsDisabledDefaultStillAllowsManualOnlineLyrics(t *testing.T) {
 }
 func TestSettingsLateSidecarDoesNotUndoExplicitLyricsOff(t *testing.T) {
 	m := wiredSettingsModel(t)
-	m.Audio.Player = &mockPlayer{path: filepath.Join(t.TempDir(), "song.flac")}
+	mountPlayer(m, &mockPlayer{path: filepath.Join(t.TempDir(), "song.flac")})
 	_ = m.loadSettingsLyrics()
 	revision := m.settingsLyricsRevision
 	_, _ = executeLrcCommand(m, []string{"lrc", "off"})

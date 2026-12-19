@@ -50,8 +50,8 @@ func (m *Model) openFileBrowser(purpose string, field int, start string) tea.Cmd
 		if purpose == "player_binary" && m.pages.draft.GUI.NeovioletPath != "" {
 			start = filepath.Dir(m.pages.draft.GUI.NeovioletPath)
 		}
-		if purpose == "audio" && m.Audio.Player != nil && !audiourl.IsHTTP(m.Audio.Player.Path()) {
-			start = filepath.Dir(m.Audio.Player.Path())
+		if purpose == "audio" && m.Audio.HasPlayer() && !audiourl.IsHTTP(m.Audio.CurrentPath()) {
+			start = filepath.Dir(m.Audio.CurrentPath())
 		}
 		if start == "" {
 			start, _ = os.UserHomeDir()

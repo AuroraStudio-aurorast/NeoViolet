@@ -5,6 +5,7 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
@@ -326,7 +327,7 @@ func (m *Model) activatePage() tea.Cmd {
 			return nil
 		}
 		if len(m.session.Entries) > 0 {
-			return m.requestQueueLoad(m.session.Entries[min(p.cursors[1], len(m.session.Entries)-1)], nil, false)
+			return m.selectTracks(nil, min(p.cursors[1], len(m.session.Entries)-1))
 		}
 	case 2:
 		if p.effect >= 6 && p.effect <= 7 || p.effect == 9 {

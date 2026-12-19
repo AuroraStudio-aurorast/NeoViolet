@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 )
 
@@ -40,7 +41,7 @@ func TestPlaybackModeBoundaryModeBeforeEOF(t *testing.T) {
 			m := playbackModeBoundaryQueue(t, tc.before, tc.index)
 			current, generation := m.session.Current, m.loadGeneration
 			p := &repeatingPlayer{endedPlayer: endedPlayer{ended: true}}
-			m.Audio.Player = p
+			mountPlayer(m, p)
 			if tc.key {
 				_, _ = m.Update(tea.KeyPressMsg{Code: 'm', Text: "m"})
 			} else {
@@ -51,6 +52,7 @@ func TestPlaybackModeBoundaryModeBeforeEOF(t *testing.T) {
 			}
 			// #nosec G404 -- deterministic playback fixture, not a security decision.
 			m.session.Shuffle.Random = rand.New(rand.NewPCG(1, 2))
+			m.advanceQueueAtEnd()
 			_, _ = m.Update(TickMsg{})
 
 			switch tc.after {
@@ -106,12 +108,13 @@ func TestPlaybackModeBoundaryPendingEOFLoadSurvivesModeChange(t *testing.T) {
 					if tc.before == config.PlaybackRepeatOne {
 						p.seekError = errors.New("not seekable")
 					}
-					m.Audio.Player = p
+					mountPlayer(m, p)
+					m.advanceQueueAtEnd()
 					_, _ = m.Update(TickMsg{})
-					if !m.Loading || m.queueIntent == nil || m.pendingLoad == nil || m.loadGeneration != initialGeneration+1 {
+					if !m.Loading || m.queueIntent == nil || core(m).Pending == nil || m.loadGeneration != initialGeneration+1 {
 						t.Fatal("EOF did not start exactly one queue load")
 					}
-					intent, load, generation := m.queueIntent, m.pendingLoad, m.loadGeneration
+					intent, load, generation := m.queueIntent, core(m).Pending, m.loadGeneration
 					selected, path := intent.Entry, intent.Track.Path
 					if tc.before == config.PlaybackRepeatOne {
 						if selected != current {
@@ -125,8 +128,9 @@ func TestPlaybackModeBoundaryPendingEOFLoadSurvivesModeChange(t *testing.T) {
 					// #nosec G404 -- deterministic playback fixture, not a security decision.
 					m.session.Shuffle.Random = rand.New(rand.NewPCG(3, 4))
 					for range 3 {
+						m.advanceQueueAtEnd()
 						_, _ = m.Update(TickMsg{})
-						if !m.Loading || m.queueIntent != intent || m.queueIntent.Entry != selected || m.queueIntent.Track.Path != path || m.pendingLoad != load || m.loadGeneration != generation {
+						if !m.Loading || m.queueIntent != intent || m.queueIntent.Entry != selected || m.queueIntent.Track.Path != path || core(m).Pending != load || m.loadGeneration != generation {
 							t.Fatal("mode change or repeated EOF tick replaced the pending load")
 						}
 					}
@@ -134,8 +138,8 @@ func TestPlaybackModeBoundaryPendingEOFLoadSurvivesModeChange(t *testing.T) {
 					// Deliver the captured load owner too, so a cancelled request cannot
 					// appear to succeed merely because its generation stayed unchanged.
 					accepted := &repeatingPlayer{endedPlayer: endedPlayer{mockPlayer: mockPlayer{path: path, duration: time.Second}}}
-					_, _ = m.Update(AudioLoadedMsg{Player: accepted, Path: path, Generation: generation, load: load})
-					if m.Loading || m.queueIntent != nil || m.session.Current != selected || m.Audio.Player != accepted || !accepted.IsPlaying() || !m.Audio.IsPlaying {
+					_, _ = deliver(m, AudioLoadedMsg{Player: accepted, Path: path, Generation: generation, Pending: load})
+					if m.Loading || m.queueIntent != nil || m.session.Current != selected || core(m).Player != accepted || !accepted.IsPlaying() || !m.Audio.IsPlaying {
 						t.Fatal("mode change cancelled or retargeted the selected EOF load")
 					}
 					if m.loadGeneration != generation || m.Config.PlaybackMode != tc.after {
@@ -144,6 +148,7 @@ func TestPlaybackModeBoundaryPendingEOFLoadSurvivesModeChange(t *testing.T) {
 
 					accepted.playCalled = false
 					accepted.playing, accepted.ended = false, true
+					m.advanceQueueAtEnd()
 					_, _ = m.Update(TickMsg{})
 					switch tc.after {
 					case config.PlaybackRepeatOne:
@@ -189,7 +194,8 @@ func TestPlaybackModeBoundaryModeAfterRepeatRestart(t *testing.T) {
 			m := playbackModeBoundaryQueue(t, config.PlaybackRepeatOne, tc.index)
 			current, generation := m.session.Current, m.loadGeneration
 			p := &repeatingPlayer{endedPlayer: endedPlayer{ended: true}}
-			m.Audio.Player = p
+			mountPlayer(m, p)
+			m.advanceQueueAtEnd()
 			_, _ = m.Update(TickMsg{})
 			if !p.seekCalled || !p.playCalled || !p.IsPlaying() || !m.Audio.IsPlaying || m.Loading {
 				t.Fatal("repeat did not start a fresh pass before the mode change")
@@ -198,12 +204,14 @@ func TestPlaybackModeBoundaryModeAfterRepeatRestart(t *testing.T) {
 			modeCommand(t, m, "mode "+tc.after)
 			// #nosec G404 -- deterministic playback fixture, not a security decision.
 			m.session.Shuffle.Random = rand.New(rand.NewPCG(1, 2))
+			m.advanceQueueAtEnd()
 			_, _ = m.Update(TickMsg{})
-			if m.Audio.Player != p || !p.IsPlaying() || !m.Audio.IsPlaying || p.seekCalled || p.playCalled || p.pauseCalled || m.Loading || m.queueIntent != nil || m.loadGeneration != generation || m.session.Current != current {
+			if core(m).Player != p || !p.IsPlaying() || !m.Audio.IsPlaying || p.seekCalled || p.playCalled || p.pauseCalled || m.Loading || m.queueIntent != nil || m.loadGeneration != generation || m.session.Current != current {
 				t.Fatal("mode change interrupted or restarted the repeated pass")
 			}
 
 			p.playing, p.ended = false, true
+			m.advanceQueueAtEnd()
 			_, _ = m.Update(TickMsg{})
 			if p.seekCalled || p.playCalled {
 				t.Fatal("old repeat mode restarted the completed second pass")
@@ -230,7 +238,8 @@ func TestPlaybackModeBoundaryModeAfterTailStopDoesNotReprocessEOF(t *testing.T) 
 			m := playbackModeBoundaryQueue(t, config.PlaybackOrder, 2)
 			current, generation := m.session.Current, m.loadGeneration
 			p := &repeatingPlayer{endedPlayer: endedPlayer{ended: true}}
-			m.Audio.Player = p
+			mountPlayer(m, p)
+			m.advanceQueueAtEnd()
 			_, _ = m.Update(TickMsg{})
 			if m.Loading || m.queueIntent != nil || m.Audio.IsPlaying || m.loadGeneration != generation {
 				t.Fatal("sequential tail did not stop before the mode change")
@@ -243,8 +252,9 @@ func TestPlaybackModeBoundaryModeAfterTailStopDoesNotReprocessEOF(t *testing.T) 
 			// #nosec G404 -- deterministic playback fixture, not a security decision.
 			m.session.Shuffle.Random = rand.New(rand.NewPCG(1, 2))
 			for range 3 {
+				m.advanceQueueAtEnd()
 				_, _ = m.Update(TickMsg{})
-				if m.Config.PlaybackMode != mode || m.Audio.Player != p || p.seekCalled || p.playCalled || p.pauseCalled || p.IsPlaying() || m.Audio.IsPlaying || m.Loading || m.queueIntent != nil || m.loadGeneration != generation || m.session.Current != current {
+				if m.Config.PlaybackMode != mode || core(m).Player != p || p.seekCalled || p.playCalled || p.pauseCalled || p.IsPlaying() || m.Audio.IsPlaying || m.Loading || m.queueIntent != nil || m.loadGeneration != generation || m.session.Current != current {
 					t.Fatal("new mode reprocessed the handled tail EOF or restarted playback")
 				}
 			}

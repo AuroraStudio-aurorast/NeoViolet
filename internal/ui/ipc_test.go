@@ -13,6 +13,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/mediactl"
@@ -21,7 +22,7 @@ import (
 func TestDisconnectedGUIQuitFallsBackToLocalCleanup(t *testing.T) {
 	m := setupModel()
 	player := &mockPlayer{playing: true}
-	m.Audio.Player = player
+	mountPlayer(m, player)
 	m.ipcServer = &ipc.Server{}
 	_, cmd := runQuit(m, invocation{})
 	if cmd == nil {
@@ -75,7 +76,7 @@ func ipcModel(t *testing.T) (*Model, net.Conn, *json.Decoder) {
 func TestIPCDispatchDoesNotWaitForPlaybackTick(t *testing.T) {
 	m, conn, _ := ipcModel(t)
 	player := &mockPlayer{playing: true}
-	m.Audio.Player = player
+	mountPlayer(m, player)
 	m.Audio.IsPlaying = true
 	if _, err := fmt.Fprintln(conn, `{"type":"play_pause"}`); err != nil {
 		t.Fatal(err)
@@ -122,7 +123,7 @@ func TestIPCReportsInvalidCommandAndInitialStateWithoutLyrics(t *testing.T) {
 
 func TestIPCVolumeAndSeekAcceptZeroAndRejectMissingValues(t *testing.T) {
 	m, conn, decoder := ipcModel(t)
-	m.Audio.Player = &mockPlayer{duration: time.Minute}
+	mountPlayer(m, &mockPlayer{duration: time.Minute})
 	m.Audio.Duration = time.Minute
 	for _, tc := range []struct{ raw, id, status string }{
 		{`{"type":"set_volume","request_id":"mute","volume":0}`, "mute", "succeeded"},
@@ -139,7 +140,7 @@ func TestIPCVolumeAndSeekAcceptZeroAndRejectMissingValues(t *testing.T) {
 	if m.Audio.Volume != 0 {
 		t.Fatal("zero volume ignored")
 	}
-	if got := m.Audio.Player.Position(); got != time.Minute {
+	if got := core(m).Player.Position(); got != time.Minute {
 		t.Fatalf("seek not clamped: %v", got)
 	}
 }
@@ -163,7 +164,7 @@ func TestIPCOpenTracksCancellationFailureAndSuccess(t *testing.T) {
 		t.Fatal("replacement not cancelled")
 	}
 	readIPC(t, decoder, "result", "two")
-	m.Update(AudioLoadFailedMsg{Generation: m.loadGeneration, Message: "decode failed", Timer: 10})
+	deliver(m, AudioLoadFailedMsg{Generation: m.loadGeneration, Message: "decode failed", Timer: 10})
 	if readIPC(t, decoder, "result", "two")["status"] != "failed" {
 		t.Fatal("load failure not reported")
 	}
@@ -171,7 +172,7 @@ func TestIPCOpenTracksCancellationFailureAndSuccess(t *testing.T) {
 	readIPC(t, decoder, "result", "three")
 	m.Config.Accent.AutoAccent = boolPtr(false)
 	m.Config.Lyrics.Enabled = false
-	m.Update(AudioLoadedMsg{Generation: m.loadGeneration, Path: path, Player: &mockPlayer{duration: time.Minute}})
+	deliver(m, AudioLoadedMsg{Generation: m.loadGeneration, Path: path, Player: &mockPlayer{duration: time.Minute}})
 	if readIPC(t, decoder, "result", "three")["status"] != "succeeded" {
 		t.Fatal("load success not reported")
 	}
@@ -184,7 +185,7 @@ func TestIPCOpenTracksCancellationFailureAndSuccess(t *testing.T) {
 func TestPlaybackInputsKeepActualStateAndVolumePersistenceConsistent(t *testing.T) {
 	m, _, _ := ipcModel(t)
 	player := &mockPlayer{duration: time.Minute, playing: true}
-	m.Audio.Player = player
+	mountPlayer(m, player)
 	m.Audio.Duration = time.Minute
 	m.Update(MediaCtlMsg{Command: mediactl.Command{Type: mediactl.CmdSetVolume, Volume: 0.25}})
 	if m.Audio.Volume != 0.25 || m.Components.VolumeBar.Percent() != 0.25 || m.Config.DefaultVolume != 0.25 {
@@ -199,7 +200,7 @@ func TestPlaybackInputsKeepActualStateAndVolumePersistenceConsistent(t *testing.
 func TestFailedPlayDoesNotReportPlayingThroughOtherInputs(t *testing.T) {
 	m := setupModel()
 	player := &switchPlayer{playErr: errors.New("audio device unavailable")}
-	m.Audio.Player = player
+	mountPlayer(m, player)
 	m.togglePlayback()
 	if m.Audio.IsPlaying {
 		t.Fatal("failed play reported as playing")
@@ -210,7 +211,7 @@ func TestIPCRejectsCommandsFromAnObsoleteConnection(t *testing.T) {
 	m, _, decoder := ipcModel(t)
 	readIPC(t, decoder, "state", "")
 	player := &mockPlayer{playing: true}
-	m.Audio.Player = player
+	mountPlayer(m, player)
 	m.Audio.IsPlaying = true
 	m.Update(ipc.Event{Kind: "request", Session: m.ipcSession + 1, Message: ipc.Message{Type: "pause"}})
 	if player.pauseCalled {
@@ -221,7 +222,7 @@ func TestIPCRejectsCommandsFromAnObsoleteConnection(t *testing.T) {
 func TestIPCTrackPlaybackUsesLivePlayer(t *testing.T) {
 	m, conn, decoder := ipcModel(t)
 	player := &mockPlayer{position: 10 * time.Second, playing: true}
-	m.Audio.Player = player
+	mountPlayer(m, player)
 	m.Audio.Duration = time.Minute
 	m.activeGeneration = 3
 	for i, step := range []struct {
@@ -251,7 +252,7 @@ func TestIPCTrackPlaybackUsesLivePlayer(t *testing.T) {
 func TestIPCTrackPlaybackRejectsStaleOrInvalidRequests(t *testing.T) {
 	m, conn, decoder := ipcModel(t)
 	player := &mockPlayer{playing: true}
-	m.Audio.Player = player
+	mountPlayer(m, player)
 	m.Audio.Duration = time.Minute
 	m.activeGeneration = 4
 	for i, command := range []string{
@@ -275,7 +276,7 @@ func TestIPCTrackPlaybackRejectsStaleOrInvalidRequests(t *testing.T) {
 func TestIPCSeekPushesUpdatedSnapshotImmediately(t *testing.T) {
 	m, conn, decoder := ipcModel(t)
 	readIPC(t, decoder, "state", "")
-	m.Audio.Player = &mockPlayer{duration: time.Minute}
+	mountPlayer(m, &mockPlayer{duration: time.Minute})
 	m.Audio.Duration = time.Minute
 	m.pushIPCState(true)
 	readIPC(t, decoder, "state", "")
@@ -289,7 +290,7 @@ func TestIPCSeekPushesUpdatedSnapshotImmediately(t *testing.T) {
 
 func TestIPCSeekRejectsDurationOverflow(t *testing.T) {
 	m, conn, decoder := ipcModel(t)
-	m.Audio.Player = &mockPlayer{duration: time.Minute}
+	mountPlayer(m, &mockPlayer{duration: time.Minute})
 	requestIPC(t, m, conn, `{"type":"seek","request_id":"overflow","position":9223372036.854776}`)
 	result := readIPC(t, decoder, "result", "overflow")
 	if result["status"] != "failed" {
