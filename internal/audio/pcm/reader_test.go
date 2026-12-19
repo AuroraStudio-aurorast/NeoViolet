@@ -10,7 +10,13 @@ import (
 )
 
 func TestSeekAndDrain(t *testing.T) {
-	for _, name := range []string{"test_wav_no_metadata.wav", "test_flac_with_metadata.flac", "test_mp3_with_metadata.mp3", "test_mp2.mp2", "test_ogg_with_metadata.ogg", "test_alac.m4a", "test_opus.opus"} {
+	fixtures := []string{"test_wav_no_metadata.wav", "test_flac_with_metadata.flac", "test_mp3_with_metadata.mp3", "test_mp2.mp2", "test_ogg_with_metadata.ogg", "test_alac.m4a", "test_opus.opus", "test_oga_with_metadata.oga"}
+	// These exercise a real subprocess. Keep the pure Go matrix runnable on
+	// hosts without the optional decoder.
+	if os.Getenv("NEOVIOLET_APECLI") != "" {
+		fixtures = append(fixtures, "test_ape.ape", "test_ape_mono.ape")
+	}
+	for _, name := range fixtures {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
 			r, err := Open(ctx, filepath.Join("..", "..", "..", "testdata", name), Options{})
