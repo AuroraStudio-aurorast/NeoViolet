@@ -29,8 +29,8 @@ func TestPlaybackModeFooterUsesCurrentModeAndTheme(t *testing.T) {
 				m.Icons = theme.icons
 				handleResize(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 				m.Audio.Player = &mockPlayer{}
-				m.session.entries = []queueEntry{{id: 8}, {id: 9}, {id: 7}}
-				m.session.current = 9
+				m.session.Entries = []queueEntry{{ID: 8}, {ID: 9}, {ID: 7}}
+				m.session.Current = 9
 				for _, focus := range []Focus{FocusContent, FocusFooter} {
 					m.UI.Focus = focus
 					rows := strings.Split(stripANSI(renderFooter(m, m.layoutPlan())), "\n")

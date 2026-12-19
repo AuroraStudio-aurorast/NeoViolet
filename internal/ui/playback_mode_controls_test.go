@@ -196,9 +196,9 @@ func TestPlaybackModeChangePreservesPlaybackAndResetsShuffle(t *testing.T) {
 	m := loadedModeQueue(t, config.PlaybackOrder)
 	p := m.Audio.Player
 	p.Pause()
-	id := m.session.current
+	id := m.session.Current
 	modeCommand(t, m, "mode shuffle")
-	if m.Audio.Player != p || p.IsPlaying() || m.session.current != id {
+	if m.Audio.Player != p || p.IsPlaying() || m.session.Current != id {
 		t.Fatal("changing mode replaced or resumed the current track")
 	}
 	shuffleNext(t, m)

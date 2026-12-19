@@ -182,7 +182,7 @@ func TestRemoteQueueFormatOmitsQueryAndKeepsSource(t *testing.T) {
 	m := setupModel()
 	source := "https://audio.example.test/track.mp3?token=private-secret"
 	m.acceptQueueTrack(source)
-	track := m.session.entries[0].track
+	track := m.session.Entries[0].Track
 	if track.Path != source {
 		t.Fatal("operational source was redacted")
 	}

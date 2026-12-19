@@ -111,14 +111,14 @@ func TestSessionQueueOrderRemoveAndUndo(t *testing.T) {
 	m.UI.ActiveTab = 1
 	m.appendQueue(library.Track{Path: "duplicate.wav", Title: "D"})
 	pageKey(m, tea.KeyDown, "")
-	id := m.session.entries[1].id
+	id := m.session.Entries[1].ID
 	pageKey(m, 'J', "J")
-	if m.session.entries[2].id != id {
+	if m.session.Entries[2].ID != id {
 		t.Fatal("reordering lost identity")
 	}
 	pageKey(m, 'd', "d")
 	pageKey(m, 'u', "u")
-	if len(m.session.entries) != 4 || m.session.entries[2].id != id {
+	if len(m.session.Entries) != 4 || m.session.Entries[2].ID != id {
 		t.Fatal("undo lost position")
 	}
 	for range 6 {
@@ -128,7 +128,7 @@ func TestSessionQueueOrderRemoveAndUndo(t *testing.T) {
 		t.Fatal("empty state missing")
 	}
 	pageKey(m, 'u', "u")
-	if len(m.session.entries) != 1 {
+	if len(m.session.Entries) != 1 {
 		t.Fatal("undo from empty failed")
 	}
 }

@@ -13,28 +13,28 @@ func TestShuffleNextSkipsConsecutiveLoadFailures(t *testing.T) {
 		t.Run(policy, func(t *testing.T) {
 			m := loadedModeQueue(t, config.PlaybackShuffle)
 			m.Config.TrackSwitchMode = policy
-			current := m.session.current
+			current := m.session.Current
 			m.Audio.Player = &endedPlayer{ended: true}
 			if m.advanceQueueAtEnd() == nil {
 				t.Fatal("EOF did not select a candidate")
 			}
-			first := m.queueIntent.entry
+			first := m.queueIntent.Entry
 			_, cmd := m.Update(AudioLoadFailedMsg{Generation: m.loadGeneration, Message: "missing", Timer: 90})
 			if cmd != nil || m.Loading {
 				t.Fatal("shuffle retried automatically")
 			}
-			if m.stepQueue(1) == nil || m.queueIntent.entry == first || m.queueIntent.entry == current {
+			if m.stepQueue(1) == nil || m.queueIntent.Entry == first || m.queueIntent.Entry == current {
 				t.Fatal("manual next did not try another unplayed candidate")
 			}
 			_, _ = m.Update(AudioLoadFailedMsg{Generation: m.loadGeneration, Message: "missing", Timer: 90})
 			if m.stepQueue(1) != nil || m.Loading || m.queueIntent != nil {
 				t.Fatal("an exhausted round immediately retried failed tracks")
 			}
-			if m.stepQueue(1) == nil || m.queueIntent.entry == current {
+			if m.stepQueue(1) == nil || m.queueIntent.Entry == current {
 				t.Fatal("manual next could not retry after exhaustion")
 			}
 			acceptQueueLoad(t, m)
-			if m.stepQueue(-1) == nil || m.queueIntent.entry != current {
+			if m.stepQueue(-1) == nil || m.queueIntent.Entry != current {
 				t.Fatal("failed loads altered listening history")
 			}
 		})
@@ -56,7 +56,7 @@ func (*slowRewindPlayer) RewindMayBlock() bool { return true }
 
 func TestRepeatOneSlowRewindIsDeferred(t *testing.T) {
 	m := loadedModeQueue(t, config.PlaybackRepeatOne)
-	entry := m.session.current
+	entry := m.session.Current
 	p := &slowRewindPlayer{repeatingPlayer: repeatingPlayer{endedPlayer: endedPlayer{ended: true}}}
 	m.Audio.Player = p
 	cmd := m.advanceQueueAtEnd()
@@ -68,7 +68,7 @@ func TestRepeatOneSlowRewindIsDeferred(t *testing.T) {
 	}
 	modeCommand(t, m, "mode order")
 	_, _ = m.Update(cmd())
-	if !p.seekCalled || !p.IsPlaying() || m.Audio.Player != p || m.session.current != entry || m.Loading {
+	if !p.seekCalled || !p.IsPlaying() || m.Audio.Player != p || m.session.Current != entry || m.Loading {
 		t.Fatal("deferred rewind did not resume the originally selected track")
 	}
 }
@@ -109,7 +109,7 @@ func TestRepeatOneKeepsRewindOnFailedSwitch(t *testing.T) {
 		t.Run(order, func(t *testing.T) {
 			m := loadedModeQueue(t, config.PlaybackRepeatOne)
 			m.Config.TrackSwitchMode = config.TrackSwitchOnSuccess
-			id := m.session.current
+			id := m.session.Current
 			p := &slowRewindPlayer{repeatingPlayer: repeatingPlayer{endedPlayer: endedPlayer{ended: true}}}
 			m.Audio.Player = p
 			rewind := m.advanceQueueAtEnd()
@@ -133,7 +133,7 @@ func TestRepeatOneKeepsRewindOnFailedSwitch(t *testing.T) {
 			if order != "rewind first" {
 				m.Update(result)
 			}
-			if p.closeCalled || m.Audio.Player != p || !p.IsPlaying() || m.Loading || m.session.current != id || !m.Error.Visible {
+			if p.closeCalled || m.Audio.Player != p || !p.IsPlaying() || m.Loading || m.session.Current != id || !m.Error.Visible {
 				t.Fatal("failed switch lost the original track or hid the error")
 			}
 		})
@@ -165,7 +165,7 @@ func TestRepeatOneKeepsPauseWhenReplacementFailsToStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	candidate := &switchPlayer{playErr: errors.New("cannot start")}
-	m.Update(AudioLoadedMsg{Player: candidate, Path: m.queueIntent.track.Path, Generation: m.loadGeneration})
+	m.Update(AudioLoadedMsg{Player: candidate, Path: m.queueIntent.Track.Path, Generation: m.loadGeneration})
 	m.Update(result)
 	if !candidate.closeCalled || p.closeCalled || m.Audio.Player != p || p.IsPlaying() || m.Loading {
 		t.Fatal("failed playback did not restore the paused player")

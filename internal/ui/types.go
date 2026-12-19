@@ -20,6 +20,7 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/fetch"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/mediactl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback/queue"
 )
 
 // Mode represents the current input mode
@@ -261,9 +262,8 @@ func (e *MessageState) Tick() {
 // Model represents the main application state
 type Model struct {
 	playlists              playlistState
-	session                sessionQueue
-	queueSequence          uint64
-	queueIntent            *queueLoadIntent
+	session                queue.Queue
+	queueIntent            *queue.Intent
 	libraryTracks          []library.Track
 	librarySearch          []string // Lowercase metadata, rebuilt with each library snapshot.
 	scanGeneration         uint64

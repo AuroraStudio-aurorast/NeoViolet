@@ -60,16 +60,7 @@ func (m *Model) setPlaybackMode(mode string) {
 }
 
 func (m *Model) resetShuffle() {
-	m.session.shuffle = shuffleState{}
-	m.session.shuffleFailed = nil
-	current := m.session.current
-	if current == 0 {
-		current = m.session.detached
-	}
-	m.session.shuffle.init(current)
-	if m.queueIntent != nil {
-		m.queueIntent.shuffle = nil
-	}
+	m.session.ResetShuffle(m.queueIntent)
 }
 
 func (m *Model) cyclePlaybackMode() {
@@ -92,7 +83,7 @@ func runMode(m *Model, inv invocation) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) repeatQueueEntry() tea.Cmd {
-	index := queueIndex(m.session.entries, m.session.current)
+	index := queueIndex(m.session.Entries, m.session.Current)
 	if index < 0 {
 		return m.stepQueue(1)
 	}
@@ -100,7 +91,7 @@ func (m *Model) repeatQueueEntry() tea.Cmd {
 		return m.rewindInBackground()
 	}
 	if err := m.Audio.Rewind(); err != nil {
-		return m.requestQueueLoad(m.session.entries[index], nil, false)
+		return m.requestQueueLoad(m.session.Entries[index], nil, false)
 	}
 	if err := m.Audio.SetPlaying(true); err != nil {
 		m.Error.Set(fmt.Sprintf("Repeat failed: %v", err), 120)

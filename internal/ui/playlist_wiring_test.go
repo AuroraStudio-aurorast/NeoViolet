@@ -44,7 +44,7 @@ func TestSavedQueueCapturePublishesOnlyAfterDiskSuccess(t *testing.T) {
 	m.appendQueue(track)
 	m.appendQueue(track)
 	pageKey(m, 's', "s")
-	m.session.entries[0].track.Title = "Changed later"
+	m.session.Entries[0].Track.Title = "Changed later"
 	cmd := namePlaylist(t, m, "Evening, 雨")
 	if len(m.playlists.lists) != 0 || m.playlists.save == nil {
 		t.Fatal("published before save")
@@ -108,21 +108,21 @@ func TestSavedPlaybackAndAppendUseIndependentQueueIdentities(t *testing.T) {
 	list, _ := playlist.New("A", m.pages.visible)
 	m.playlists.lists = []playlist.List{list}
 	m.appendQueue(m.pages.visible[0])
-	previous := m.session.entries[0].id
-	m.session.current = previous
+	previous := m.session.Entries[0].ID
+	m.session.Current = previous
 	pageKey(m, 'v', "v")
 	pageKey(m, 'a', "a")
-	if len(m.session.entries) != 4 || m.session.current != previous || m.session.entries[1].id == previous {
+	if len(m.session.Entries) != 4 || m.session.Current != previous || m.session.Entries[1].ID == previous {
 		t.Fatal("append replaced audio or reused identities")
 	}
 	pageKey(m, tea.KeyEnter, "")
 	pageKey(m, tea.KeyDown, "")
 	cmd := pageKey(m, tea.KeyEnter, "")
-	if cmd == nil || m.queueIntent.track.Title != "B.wav" || len(m.session.entries) != 4 {
+	if cmd == nil || m.queueIntent.Track.Title != "B.wav" || len(m.session.Entries) != 4 {
 		t.Fatal("detail selection did not request transactional queue load")
 	}
 	acceptQueueLoad(t, m)
-	if len(m.session.entries) != 3 || m.session.current != m.session.entries[1].id {
+	if len(m.session.Entries) != 3 || m.session.Current != m.session.Entries[1].ID {
 		t.Fatal("saved sequence not accepted")
 	}
 }
@@ -205,11 +205,11 @@ func TestSavedMissingReferenceSurvivesRefreshAndFailedPlayback(t *testing.T) {
 		t.Fatal("missing reference not marked")
 	}
 	m.appendQueue(m.pages.visible[0])
-	previous := m.session.entries[0].id
-	m.session.current = previous
+	previous := m.session.Entries[0].ID
+	m.session.Current = previous
 	cmd := pageKey(m, tea.KeyEnter, "")
 	playlistResult(t, m, cmd)
-	if len(m.playlists.lists[0].Tracks) != 1 || m.session.current != previous || len(m.session.entries) != 1 {
+	if len(m.playlists.lists[0].Tracks) != 1 || m.session.Current != previous || len(m.session.Entries) != 1 {
 		t.Fatal("missing playback destroyed store or queue")
 	}
 }
@@ -326,12 +326,12 @@ func TestSavedAppendDoesNotReportSuccessThenDisappearDuringQueueReplacement(t *t
 	m.appendQueue(m.pages.visible[0])
 	pageKey(m, 'P', "P")
 	pageKey(m, 'a', "a")
-	if len(m.session.entries) != 1 || !strings.Contains(m.Info.Message, "Wait") {
+	if len(m.session.Entries) != 1 || !strings.Contains(m.Info.Message, "Wait") {
 		t.Fatal("append reported success against queue that will be replaced")
 	}
 	acceptQueueLoad(t, m)
 	pageKey(m, 'a', "a")
-	if len(m.session.entries) != 6 {
+	if len(m.session.Entries) != 6 {
 		t.Fatal("append did not resume after accepted load")
 	}
 }
@@ -356,12 +356,12 @@ func TestSavedPendingReplacementAlsoRejectsHomeAppend(t *testing.T) {
 	m.UI.ActiveTab = 0
 	pageKey(m, tea.KeyEnter, "")
 	pageKey(m, 'a', "a")
-	if len(m.session.entries) != 0 || !strings.Contains(m.Info.Message, "Wait") {
+	if len(m.session.Entries) != 0 || !strings.Contains(m.Info.Message, "Wait") {
 		t.Fatal("home append silently queued into soon-to-be-replaced session")
 	}
 	acceptQueueLoad(t, m)
 	pageKey(m, 'a', "a")
-	if len(m.session.entries) != 4 {
+	if len(m.session.Entries) != 4 {
 		t.Fatal("Home append did not resume after load")
 	}
 }

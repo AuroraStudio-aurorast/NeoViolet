@@ -41,13 +41,13 @@ func loadedModeQueue(t *testing.T, mode string) *Model {
 
 func TestRepeatOneRestartsAtEOFWithoutReplacingQueue(t *testing.T) {
 	m := loadedModeQueue(t, config.PlaybackRepeatOne)
-	id, generation := m.session.current, m.loadGeneration
+	id, generation := m.session.Current, m.loadGeneration
 	p := &repeatingPlayer{endedPlayer: endedPlayer{ended: true}}
 	m.Audio.Player = p
 	if cmd := m.advanceQueueAtEnd(); cmd != nil {
 		t.Fatal("seekable repeat unnecessarily reloaded the track")
 	}
-	if !p.IsPlaying() || !p.seekCalled || p.lastSeekPos != 0 || m.session.current != id || len(m.session.entries) != 3 {
+	if !p.IsPlaying() || !p.seekCalled || p.lastSeekPos != 0 || m.session.Current != id || len(m.session.Entries) != 3 {
 		t.Fatal("repeat did not restart the current queue entry")
 	}
 	if m.loadGeneration != generation || m.queueIntent != nil || !m.Audio.IsPlaying {
@@ -69,11 +69,11 @@ func TestRepeatOneManualKeysStillNavigate(t *testing.T) {
 		} else {
 			cmd = pageKey(m, '>', ">")
 		}
-		if cmd == nil || m.queueIntent.entry != m.session.entries[1].id {
+		if cmd == nil || m.queueIntent.Entry != m.session.Entries[1].ID {
 			t.Fatal("manual next was trapped in single-track repeat")
 		}
 		acceptQueueLoad(t, m)
-		if m.stepQueue(-1) == nil || m.queueIntent.entry != m.session.entries[0].id {
+		if m.stepQueue(-1) == nil || m.queueIntent.Entry != m.session.Entries[0].ID {
 			t.Fatal("manual previous was trapped in single-track repeat")
 		}
 	}
@@ -81,9 +81,9 @@ func TestRepeatOneManualKeysStillNavigate(t *testing.T) {
 
 func TestRepeatOneSeekFailureReloadsSameEntry(t *testing.T) {
 	m := loadedModeQueue(t, config.PlaybackRepeatOne)
-	id := m.session.current
+	id := m.session.Current
 	m.Audio.Player = &repeatingPlayer{endedPlayer: endedPlayer{ended: true}, seekError: errors.New("not seekable")}
-	if m.advanceQueueAtEnd() == nil || m.queueIntent.entry != id || m.queueIntent.replace {
+	if m.advanceQueueAtEnd() == nil || m.queueIntent.Entry != id || m.queueIntent.Replace {
 		t.Fatal("repeat fallback did not reload the same entry")
 	}
 	if m.advanceQueueAtEnd() != nil {
@@ -116,7 +116,7 @@ func TestRepeatOneErrorsAndDetachedTrackDoNotLoop(t *testing.T) {
 		m.removeQueueEntry()
 		p := &repeatingPlayer{endedPlayer: endedPlayer{ended: true}}
 		m.Audio.Player = p
-		if m.advanceQueueAtEnd() == nil || p.seekCalled || m.queueIntent.entry != m.session.entries[0].id {
+		if m.advanceQueueAtEnd() == nil || p.seekCalled || m.queueIntent.Entry != m.session.Entries[0].ID {
 			t.Fatal("repeat resurrected a removed entry instead of advancing")
 		}
 	})

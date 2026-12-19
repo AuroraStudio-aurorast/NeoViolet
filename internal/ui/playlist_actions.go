@@ -10,9 +10,9 @@ import (
 )
 
 func (m *Model) queueTracks() []library.Track {
-	tracks := make([]library.Track, 0, len(m.session.entries))
-	for _, entry := range m.session.entries {
-		tracks = append(tracks, entry.track)
+	tracks := make([]library.Track, 0, len(m.session.Entries))
+	for _, entry := range m.session.Entries {
+		tracks = append(tracks, entry.Track)
 	}
 	return tracks
 }
@@ -83,7 +83,7 @@ func (m *Model) playSavedPlaylist(index int) tea.Cmd {
 	return m.requestQueueLoad(entries[index], entries, true)
 }
 func (m *Model) appendSavedPlaylist() {
-	if m.queueIntent != nil && m.queueIntent.replace && m.queueIntent.generation == m.loadGeneration {
+	if m.queueIntent != nil && m.queueIntent.Replace && m.queueIntent.Generation == m.loadGeneration {
 		m.Info.Set("Wait for the new session queue to finish loading, then append", 120)
 		return
 	}

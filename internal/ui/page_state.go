@@ -272,7 +272,7 @@ func (m *Model) pageItemCount() int {
 		return len(p.visible)
 	case 1:
 		if !p.saved {
-			return len(m.session.entries)
+			return len(m.session.Entries)
 		}
 		if !p.detail {
 			return len(m.playlists.lists)
@@ -305,7 +305,7 @@ func (m *Model) movePageCursor(tab, delta int) {
 			}
 			return
 		}
-		p.cursors[1] = max(0, min(len(m.session.entries)-1, p.cursors[1]+delta))
+		p.cursors[1] = max(0, min(len(m.session.Entries)-1, p.cursors[1]+delta))
 	case 2:
 		p.effect = max(0, min(9, p.effect+delta))
 	case 3:
@@ -329,8 +329,8 @@ func (m *Model) activatePage() tea.Cmd {
 			p.detail = true
 			return nil
 		}
-		if len(m.session.entries) > 0 {
-			return m.requestQueueLoad(m.session.entries[min(p.cursors[1], len(m.session.entries)-1)], nil, false)
+		if len(m.session.Entries) > 0 {
+			return m.requestQueueLoad(m.session.Entries[min(p.cursors[1], len(m.session.Entries)-1)], nil, false)
 		}
 	case 2:
 		if p.effect >= 6 && p.effect <= 7 || p.effect == 9 {

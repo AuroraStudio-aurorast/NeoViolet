@@ -24,7 +24,7 @@ func TestQueueAppendAfterRemovingPlayingTailCanAdvance(t *testing.T) {
 			} else {
 				cmd = m.stepQueue(1)
 			}
-			if cmd == nil || m.queueIntent == nil || m.queueIntent.track.Path != appended.Path {
+			if cmd == nil || m.queueIntent == nil || m.queueIntent.Track.Path != appended.Path {
 				t.Fatal("appended track was unreachable after removing the playing tail")
 			}
 		})
@@ -38,15 +38,15 @@ func TestQueueUndoPlayingEntryRestoresIdentityAndPrevious(t *testing.T) {
 	m.pages.cursors[0] = 1
 	pageKey(m, tea.KeyEnter, "")
 	acceptQueueLoad(t, m)
-	playing := m.session.current
-	previous := m.session.entries[0].id
+	playing := m.session.Current
+	previous := m.session.Entries[0].ID
 	m.pages.cursors[1] = 1
 	m.removeQueueEntry()
 	m.undoQueueRemoval()
-	if m.session.current != playing {
-		t.Fatalf("undo restored current=%d, want %d", m.session.current, playing)
+	if m.session.Current != playing {
+		t.Fatalf("undo restored current=%d, want %d", m.session.Current, playing)
 	}
-	if cmd := m.stepQueue(-1); cmd == nil || m.queueIntent.entry != previous {
+	if cmd := m.stepQueue(-1); cmd == nil || m.queueIntent.Entry != previous {
 		t.Fatal("Previous lost the entry preceding restored playback")
 	}
 }
@@ -57,17 +57,17 @@ func TestQueueAppendAfterRemovingPendingTailKeepsSuccessor(t *testing.T) {
 			m := queueFixture(t)
 			pageKey(m, tea.KeyEnter, "")
 			acceptQueueLoad(t, m)
-			tail := m.session.entries[2]
+			tail := m.session.Entries[2]
 			m.requestQueueLoad(tail, nil, false)
 			m.pages.cursors[1] = 2
 			m.removeQueueEntry()
 			appended := m.pages.visible[0]
 			m.appendQueue(appended)
-			appendedID := m.session.entries[2].id
+			appendedID := m.session.Entries[2].ID
 			if acceptFirst {
 				acceptQueueLoad(t, m)
 			}
-			if cmd := m.stepQueue(1); cmd == nil || m.queueIntent.entry != appendedID {
+			if cmd := m.stepQueue(1); cmd == nil || m.queueIntent.Entry != appendedID {
 				t.Fatal("removed pending tail lost the subsequently appended successor")
 			}
 		})
@@ -83,7 +83,7 @@ func TestQueueAppendAfterRemovingAllSuccessorsCanAdvance(t *testing.T) {
 	m.removeQueueEntry()
 	m.removeQueueEntry()
 	m.appendQueue(appended)
-	if cmd := m.stepQueue(1); cmd == nil || m.queueIntent.track.Path != appended.Path {
+	if cmd := m.stepQueue(1); cmd == nil || m.queueIntent.Track.Path != appended.Path {
 		t.Fatal("removing successors discarded the detached playback boundary")
 	}
 }
@@ -97,9 +97,9 @@ func TestQueueUndoAfterPlaybackChangesKeepsNewCurrent(t *testing.T) {
 		t.Fatal("missing successor")
 	}
 	acceptQueueLoad(t, m)
-	playing := m.session.current
+	playing := m.session.Current
 	m.undoQueueRemoval()
-	if m.session.current != playing || m.session.current != m.session.entries[1].id {
+	if m.session.Current != playing || m.session.Current != m.session.Entries[1].ID {
 		t.Fatal("undo replaced the newly accepted playing identity")
 	}
 }
@@ -107,7 +107,7 @@ func TestQueueUndoAfterPlaybackChangesKeepsNewCurrent(t *testing.T) {
 func TestQueueAppendToIdleQueueDoesNotCreatePlayingEntry(t *testing.T) {
 	m := queueFixture(t)
 	m.appendQueue(m.pages.visible[0])
-	if m.session.current != 0 || m.stepQueue(1) != nil {
+	if m.session.Current != 0 || m.stepQueue(1) != nil {
 		t.Fatal("appending to an idle queue created a detached playback successor")
 	}
 }
@@ -119,11 +119,11 @@ func TestQueueUndoRemovedSuccessorRestoresDetachedBoundary(t *testing.T) {
 			pageKey(m, tea.KeyEnter, "")
 			acceptQueueLoad(t, m)
 			if stage != "playing" {
-				m.requestQueueLoad(m.session.entries[1], nil, false)
+				m.requestQueueLoad(m.session.Entries[1], nil, false)
 				m.pages.cursors[1] = 1
 			}
 			m.removeQueueEntry()
-			successor := m.session.entries[m.pages.cursors[1]].id
+			successor := m.session.Entries[m.pages.cursors[1]].ID
 			m.removeQueueEntry()
 			if stage == "accepted" {
 				acceptQueueLoad(t, m)
@@ -132,7 +132,7 @@ func TestQueueUndoRemovedSuccessorRestoresDetachedBoundary(t *testing.T) {
 			if stage == "pending" {
 				acceptQueueLoad(t, m)
 			}
-			if cmd := m.stepQueue(1); cmd == nil || m.queueIntent.entry != successor {
+			if cmd := m.stepQueue(1); cmd == nil || m.queueIntent.Entry != successor {
 				t.Fatal("Next skipped the restored successor of detached playback")
 			}
 		})

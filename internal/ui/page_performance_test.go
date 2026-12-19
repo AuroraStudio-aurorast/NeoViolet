@@ -69,7 +69,7 @@ func BenchmarkTabFrame(b *testing.B) {
 			m.UI.ActiveTab = tab
 			if tab == 1 {
 				for _, track := range m.libraryTracks {
-					m.session.entries = append(m.session.entries, m.newQueueEntry(track))
+					m.session.Entries = append(m.session.Entries, m.newQueueEntry(track))
 				}
 			}
 			b.ReportAllocs()
