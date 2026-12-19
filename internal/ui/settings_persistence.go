@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"sync"
 
 	"charm.land/bubbles/v2/progress"
 	tea "charm.land/bubbletea/v2"
@@ -16,16 +15,12 @@ import (
 )
 
 type configSaveJob struct {
-	receipt             *ipcOpenRequest
-	preserveDraft       bool
-	saveDraft           bool
-	snapshot            config.Config
-	changed             map[string]bool
-	volumeRevision      uint64
-	modeRevision        uint64
-	run                 func() configSavedMsg
-	quit                bool
-	pendingPlaybackSave bool
+	receipt       *ipcOpenRequest
+	preserveDraft bool
+	saveDraft     bool
+	write         *config.SaveJob
+	changed       map[string]bool
+	quit          bool
 }
 type configSavedMsg struct {
 	job *configSaveJob
@@ -98,37 +93,27 @@ func (m *Model) saveSettings(quit bool) tea.Cmd {
 }
 
 func (m *Model) startConfigSave(candidate config.Config, changed map[string]bool, quit bool) tea.Cmd {
-	previousPlaybackSave := m.playbackSave
-	job := &configSaveJob{
-		snapshot: candidate, changed: changed, quit: quit,
-		volumeRevision: m.volumeRevision, modeRevision: m.modeRevision,
-		pendingPlaybackSave: m.playbackSavePending || previousPlaybackSave != nil,
-	}
-	m.playbackSave = nil
-	m.playbackSavePending = false // This snapshot includes remembered volume and mode.
+	job := &configSaveJob{changed: changed, quit: quit}
+	job.write = m.preferences.StartSettings(candidate, func(snapshot config.Config) error {
+		var err error
+		if changed["soundfont_path"] {
+			_, err = parseSetting(pageSetting{key: "soundfont_path"}, snapshot.SoundfontPath)
+		}
+		if err == nil && changed["gui.neoviolet_path"] && snapshot.GUI.NeovioletPath != "" {
+			_, err = validateNativePath("player_binary", snapshot.GUI.NeovioletPath)
+		}
+		if err == nil && changed["library.roots"] {
+			err = validateLibraryRoots(snapshot.Library.Roots)
+		}
+		return err
+	})
 	m.configSave = job
 	m.Info.Set("Saving configuration…", max(90, m.Config.Error.Duration))
-	job.run = sync.OnceValue(func() configSavedMsg {
-		// Serialize snapshots in the worker, never by waiting in Update.
-		if previousPlaybackSave != nil {
-			_ = previousPlaybackSave.run()
-		}
-		var err error
-		if job.changed["soundfont_path"] {
-			_, err = parseSetting(pageSetting{key: "soundfont_path"}, job.snapshot.SoundfontPath)
-		}
-		if err == nil && job.changed["gui.neoviolet_path"] && job.snapshot.GUI.NeovioletPath != "" {
-			_, err = validateNativePath("player_binary", job.snapshot.GUI.NeovioletPath)
-		}
-		if err == nil && job.changed["library.roots"] {
-			err = validateLibraryRoots(job.snapshot.Library.Roots)
-		}
-		if err == nil {
-			err = job.snapshot.Save()
-		}
-		return configSavedMsg{job: job, err: err}
-	})
 	return func() tea.Msg { return job.run() }
+}
+
+func (job *configSaveJob) run() configSavedMsg {
+	return configSavedMsg{job: job, err: job.write.Run()}
 }
 
 func (m *Model) finishSettingsSave(msg configSavedMsg) tea.Cmd {
@@ -136,22 +121,20 @@ func (m *Model) finishSettingsSave(msg configSavedMsg) tea.Cmd {
 		return nil
 	}
 	m.configSave = nil
+	saved, volumeCurrent := m.preferences.FinishSettings(msg.job.write, msg.err, m.Config)
 	if msg.err != nil {
 		m.Info.Visible = false
 		if r := msg.job.receipt; r != nil {
 			m.ipcResult(r.session, r.id, "failed", msg.err.Error())
 		}
 		m.Error.Set(fmt.Sprintf("Save failed: %v", msg.err), max(90, m.Config.Error.Duration))
-		m.playbackSavePending = m.playbackSavePending || msg.job.pendingPlaybackSave
 		return nil
 	}
-	cfg := msg.job.snapshot.Clone()
-	if m.modeRevision != msg.job.modeRevision {
-		cfg.PlaybackMode = m.Config.PlaybackMode
+	if saved == nil {
+		return nil
 	}
-	if m.volumeRevision != msg.job.volumeRevision {
-		cfg.DefaultVolume = m.Audio.Volume
-	} else if msg.job.changed["default_volume"] {
+	cfg := *saved
+	if volumeCurrent && msg.job.changed["default_volume"] {
 		m.send(playback.Command{Kind: playback.SetVolume, Volume: cfg.DefaultVolume})
 	}
 	m.applySavedSettings(cfg, msg.job.changed)

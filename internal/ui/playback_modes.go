@@ -3,6 +3,7 @@ package ui
 import (
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -30,15 +31,8 @@ func (m *Model) playbackMode() string {
 }
 
 func (m *Model) setPlaybackMode(mode string) {
-	changed := m.playbackMode() != mode
-	pendingConflict := m.configSave != nil && m.configSave.snapshot.PlaybackMode != mode
-	if changed || pendingConflict {
-		m.Config.PlaybackMode = mode
-		m.modeRevision++
-		if changed {
-			m.configurePlayback()
-		}
-		m.schedulePlaybackSave()
+	if m.preferences.RememberMode(m.Config, mode, time.Now()) {
+		m.configurePlayback()
 	}
 	if p := m.pages; p != nil {
 		p.baseline.PlaybackMode = mode

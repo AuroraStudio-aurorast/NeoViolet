@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"time"
+
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
@@ -10,9 +12,11 @@ func (m *Model) setVolume(volume float64) {
 	if err := m.send(playback.Command{Kind: playback.SetVolume, Volume: volume}).Err; err != nil {
 		return
 	}
-	if m.Audio.Volume != before {
-		m.volumeRevision++
-	}
+	m.reflectVolume(before)
+}
+
+func (m *Model) reflectVolume(before float64) {
+	m.preferences.RememberVolume(m.Config, before, m.Audio.Volume, time.Now())
 	if p := m.pages; p != nil {
 		p.baseline.DefaultVolume = m.Audio.Volume
 		if !p.changed["default_volume"] {
@@ -30,5 +34,4 @@ func (m *Model) setVolume(volume float64) {
 		}
 	}
 	m.Components.VolumeBar.SetPercent(m.Audio.Volume)
-	m.saveVolumeConfig()
 }
