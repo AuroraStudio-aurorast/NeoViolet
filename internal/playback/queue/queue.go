@@ -15,6 +15,11 @@ const (
 	Shuffle   = "shuffle"
 )
 
+// Modes lists playback modes in cycling order.
+func Modes() []string {
+	return []string{Order, RepeatOne, Shuffle}
+}
+
 // Entry identifies one occurrence of a track, even when paths are identical.
 type Entry struct {
 	ID    uint64
