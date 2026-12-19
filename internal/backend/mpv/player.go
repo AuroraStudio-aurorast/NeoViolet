@@ -32,7 +32,7 @@ func Factory() (playback.PlayerFactory, error) {
 		return &player{executable: path, options: pcm.Options(opts),
 			args: []string{"--no-config", "--no-terminal", "--no-video", "--idle=yes", "--pause", "--keep-open=yes",
 				"--load-scripts=no", "--ytdl=no", "--autoload-files=no", "--access-references=no", "--resume-playback=no",
-				"--input-media-keys=no", "--media-controls=no"}}
+				"--input-media-keys=no"}}
 	}, nil
 }
 
@@ -194,8 +194,26 @@ func (p *player) Pause() {
 func (p *player) Seek(pos time.Duration) error {
 	s := p.session
 	pos = max(0, pos)
+	// An acknowledged seek may still leave unfiltered preroll queued. Wait
+	// for the replacement buffer before the first Play can release it.
+	if !p.started {
+		select {
+		case err := <-s.ready:
+			if err != nil {
+				return err
+			}
+		default:
+		}
+	}
 	if _, err := s.command(context.Background(), "seek", pos.Seconds(), "absolute+exact"); err != nil {
 		return err
+	}
+	if !p.started {
+		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		defer cancel()
+		if err := s.waitReady(ctx); err != nil {
+			return fmt.Errorf("mpv preroll: %w", err)
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

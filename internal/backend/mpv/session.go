@@ -79,15 +79,8 @@ func (s *session) prepare(ctx context.Context, path string) error {
 	if _, err := s.command(ctx, "loadfile", path, "replace"); err != nil {
 		return err
 	}
-	select {
-	case err := <-s.ready:
-		if err != nil {
-			return err
-		}
-	case <-s.done:
-		return errDisconnected
-	case <-ctx.Done():
-		return ctx.Err()
+	if err := s.waitReady(ctx); err != nil {
+		return err
 	}
 	// loadfile only acknowledges the request. Confirm that paused preroll
 	// has selected an audio decoder before handing the candidate to the UI.
@@ -103,6 +96,17 @@ func (s *session) prepare(ctx context.Context, path string) error {
 	}
 	s.rate = params.Rate
 	return nil
+}
+
+func (s *session) waitReady(ctx context.Context) error {
+	select {
+	case err := <-s.ready:
+		return err
+	case <-s.done:
+		return errDisconnected
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func (s *session) close() {

@@ -37,7 +37,8 @@ func launch(cmd *exec.Cmd) (transport, error) {
 		return nil, err
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, AdditionalInheritedHandles: []syscall.Handle{syscall.Handle(server)}}
-	cmd.Args = append(cmd.Args, fmt.Sprintf("--input-ipc-client=handle://%d", server))
+	// The SMTC option is Windows-specific. Older Unix builds reject it.
+	cmd.Args = append(cmd.Args, "--media-controls=no", fmt.Sprintf("--input-ipc-client=handle://%d", server))
 	if err := cmd.Start(); err != nil {
 		_ = conn.Close()
 		return nil, err
