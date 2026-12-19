@@ -4,20 +4,7 @@ import (
 	"image"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/cover"
 )
-
-func (p *decodedSource) readTags(path string) {
-	metadata := p.tagReader.Read(path)
-	p.title = metadata.Title
-	p.artist = metadata.Artist
-	p.album = metadata.Album
-
-	img, err := cover.ExtractFromFile(path)
-	if err == nil {
-		p.coverImage = img
-	}
-}
 
 // Path returns the path or URL of the currently loaded audio source.
 func (p *Player) Path() string {

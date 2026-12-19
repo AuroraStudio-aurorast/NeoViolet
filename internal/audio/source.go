@@ -5,16 +5,14 @@ import (
 	"fmt"
 	"image"
 	"io"
-	"os"
-	"path/filepath"
 
 	"github.com/gopxl/beep/v2"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/format"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/soundfont"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/synth"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/media/metadata"
 )
 
 // decodedSource owns one decoder or synthesizer and its backing media.
@@ -29,7 +27,7 @@ type decodedSource struct {
 	album          string
 	coverImage     image.Image
 	decoder        *format.Decoder
-	tagReader      *format.MetadataReader
+	withMetadata   bool
 	synthCtrl      synth.Controller
 	synthRate      beep.SampleRate
 	synthActive    bool
@@ -37,7 +35,6 @@ type decodedSource struct {
 	cachedSF       *soundfont.SoundFont
 	cachedSFPath   string
 	trackerBackend string
-	tempFiles      []string // temp files to clean up in close()
 }
 
 // startPCM returns the native-rate stream before output resampling, effects
@@ -75,50 +72,61 @@ func (p *decodedSource) setupStreamer(streamer beep.StreamSeekCloser, f beep.For
 }
 
 func (p *decodedSource) openPath(ctx context.Context, path string) error {
-	if err := ctx.Err(); err != nil {
+	input, err := media.Open(ctx, path)
+	if err != nil {
 		return err
 	}
-	if audiourl.IsHTTP(path) {
-		return p.openURL(ctx, path)
-	}
-
-	// #nosec G304,G703 -- path is the user's own audio file being opened for playback.
-	file, err := os.Open(path)
+	ext, err := p.decoder.DetectFormatByMagic(input.File())
 	if err != nil {
-		return fmt.Errorf("open file: %w", err)
+		ext = input.Extension
+		if input.Remote && !format.IsSupportedExt(ext) {
+			ext = format.MIMETypeToExt(input.MIME)
+		}
 	}
+	return p.openInput(ctx, input, ext, nil)
+}
 
-	ext, detectErr := p.decoder.DetectFormatByMagic(file)
-	synthExt := ext
-	if detectErr != nil {
-		synthExt = filepath.Ext(path)
+// The source takes ownership even on failure. The preparation caller closes
+// it after detaching the decoder, before removing any private cache.
+func (p *decodedSource) openInput(ctx context.Context, input *media.Source, ext string, data []byte) error {
+	p.file = input
+	synthetic := format.IsSyntheticFormat(ext)
+	if input.Remote && synthetic {
+		return fmt.Errorf("remote playback of %s format is not supported", ext)
 	}
-
-	if format.IsSyntheticFormat(synthExt) {
-		_ = file.Close()
-		logger.Info("Detected synthetic format", "path", path, "ext", synthExt)
-		return p.openSynthetic(path, synthExt)
+	if input.Remote && ext == "" {
+		return fmt.Errorf("cannot detect remote audio format")
 	}
-
-	if _, seekErr := file.Seek(0, io.SeekStart); seekErr != nil {
-		_ = file.Close()
-		return fmt.Errorf("file seek: %w", seekErr)
+	if synthetic || ext == ".ape" {
+		if err := input.Materialize(ctx, ext); err != nil {
+			return err
+		}
 	}
-
-	streamer, format, err := p.decoder.Decode(file, path)
+	if synthetic {
+		if err := p.openSynthetic(input.File().Name(), ext); err != nil {
+			return err
+		}
+		p.path = input.Path
+		return nil
+	}
+	stream, spec, err := p.decoder.DecodeContext(ctx, input.Reader(), ext, input.Remote)
 	if err != nil {
-		_ = file.Close()
 		return err
 	}
-
-	logger.Info("Audio file opened", "path", path, "format", format.SampleRate)
-
-	p.setupStreamer(streamer, format, file, path)
-
-	if p.tagReader != nil {
-		p.readTags(path)
+	p.setupStreamer(stream, spec, input, input.Path)
+	p.title = input.Title
+	if p.withMetadata && !input.Remote {
+		var info metadata.Info
+		if data != nil {
+			info = metadata.ReadBytes(data)
+		} else {
+			info = metadata.Read(input.Path)
+		}
+		if info.Title != "" {
+			p.title = info.Title
+		}
+		p.artist, p.album, p.coverImage = info.Artist, info.Album, info.Artwork
 	}
-
 	return nil
 }
 
@@ -140,13 +148,6 @@ func (p *decodedSource) close() error {
 		_ = p.file.Close()
 		p.file = nil
 	}
-	// Clean up any temp files created by OpenReader
-	for _, tmpPath := range p.tempFiles {
-		logger.Debug("Removing temp file", "path", tmpPath)
-		_ = os.Remove(tmpPath)
-	}
-	p.tempFiles = nil
-
 	// Release the cached SoundFont — it is only needed during MIDI playback.
 	p.cachedSF = nil
 	p.cachedSFPath = ""

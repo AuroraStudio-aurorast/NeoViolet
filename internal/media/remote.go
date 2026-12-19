@@ -1,4 +1,4 @@
-package audio
+package media
 
 import (
 	"context"
@@ -10,13 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/format"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 )
-
-// Remote audio is cached as a finite file, matching the stdin size limit.
-const maxRemoteAudioSize int64 = 500 * 1024 * 1024
 
 func newRemoteHTTPClient() *http.Client {
 	transport, ok := http.DefaultTransport.(*http.Transport)
@@ -76,12 +72,12 @@ func (e *remoteRequestError) Error() string {
 }
 func (e *remoteRequestError) Unwrap() error { return e.cause }
 
-func (p *decodedSource) openURL(ctx context.Context, urlStr string) error {
+func openURL(ctx context.Context, urlStr string) (*Source, error) {
 	logger.Info("Opening remote audio", "url", audiourl.Redact(urlStr))
 
 	u, ok := audiourl.Parse(urlStr)
 	if !ok {
-		return errors.New("invalid HTTP(S) audio URL")
+		return nil, errors.New("invalid HTTP(S) audio URL")
 	}
 	urlStr = u.String()
 
@@ -92,7 +88,7 @@ func (p *decodedSource) openURL(ctx context.Context, urlStr string) error {
 	// #nosec G704 -- the user explicitly chose this HTTP(S) audio URL for playback.
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, urlStr, nil)
 	if err != nil {
-		return &remoteRequestError{cause: err}
+		return nil, &remoteRequestError{cause: err}
 	}
 	// #nosec G704 -- fetching a user-supplied remote audio URL is the core
 	// feature of remote playback; the URL comes from the user's own input.
@@ -100,60 +96,28 @@ func (p *decodedSource) openURL(ctx context.Context, urlStr string) error {
 	if err != nil {
 		// Wrapped redirect errors may contain a server's full Location URL.
 		// Keep the cause for errors.Is/As, but never expose its text to logs/UI.
-		return &remoteRequestError{cause: err}
+		return nil, &remoteRequestError{cause: err}
 	}
 	if resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
-		return fmt.Errorf("HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 
-	if !format.IsSupportedExt(ext) {
-		ext = format.MIMETypeToExt(resp.Header.Get("Content-Type"))
-	}
-	if format.IsSyntheticFormat(ext) {
-		_ = resp.Body.Close()
-		return fmt.Errorf("remote playback of %s format is not supported", ext)
-	}
-
-	cache, err := downloadAudio(resp, maxRemoteAudioSize)
+	cache, err := downloadAudio(resp, MaxBytes)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer func() {
-		if cache != nil {
-			_ = cache.Close()
-		}
-	}()
-
-	detected, detectErr := p.decoder.DetectFormatByMagic(cache.file)
-	if detectErr == nil {
-		ext = detected
-	}
-	if format.IsSyntheticFormat(ext) {
-		return fmt.Errorf("remote playback of %s format is not supported", ext)
-	}
-	if ext == "" {
-		return fmt.Errorf("cannot detect remote audio format")
-	}
-	streamer, format, err := p.decoder.DecodeCachedAudio(ctx, cache.file, ext)
-	if err != nil {
-		return err
-	}
-
 	if err := ctx.Err(); err != nil {
-		_ = streamer.Close()
-		return err
+		_ = cache.Close()
+		return nil, err
 	}
-
-	logger.Info("Remote audio opened", "url", audiourl.Redact(urlStr), "format", format.SampleRate)
-
-	p.setupStreamer(streamer, format, cache, urlStr)
-	cache = nil // The source now owns the file.
-
-	p.title = u.Host + u.EscapedPath()
+	cache.Remote = true
+	cache.Path = audiourl.Redact(urlStr)
+	cache.Title = u.Host + u.EscapedPath()
 	if u.Path == "" {
-		p.title += "/"
+		cache.Title += "/"
 	}
-	p.artist = ""
-	return nil
+	cache.Extension = ext
+	cache.MIME = resp.Header.Get("Content-Type")
+	return cache, nil
 }

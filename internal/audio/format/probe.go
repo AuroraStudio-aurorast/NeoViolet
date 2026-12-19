@@ -26,6 +26,11 @@ type ProbeInfo struct {
 // Text metadata is best effort; invalid container headers, file errors and
 // cancellation are returned to the scanner.
 func (fd *Decoder) Probe(ctx context.Context, path string) (ProbeInfo, error) {
+	return ProbeFile(ctx, path)
+}
+
+// ProbeFile inspects library metadata without constructing a playback decoder.
+func ProbeFile(ctx context.Context, path string) (ProbeInfo, error) {
 	result := ProbeInfo{Format: strings.ToUpper(strings.TrimPrefix(filepath.Ext(path), "."))}
 	if err := ctx.Err(); err != nil {
 		return result, err

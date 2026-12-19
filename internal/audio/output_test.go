@@ -11,6 +11,8 @@ import (
 	"github.com/gopxl/beep/v2"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/synth"
+
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
 )
 
 func TestSpeakerBufferFrames(t *testing.T) {
@@ -289,11 +291,15 @@ func TestPlayerOutputSynthCloseCleansResources(t *testing.T) {
 	p := NewPlayer()
 	s := &outputSynth{paused: true}
 	p.synthCtrl, p.synthActive = s, true
-	path := t.TempDir() + "/stdin.mid"
-	if err := os.WriteFile(path, []byte("MThd"), 0600); err != nil {
+	input, err := media.Buffer("stdin", []byte("MThd"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	p.tempFiles = []string{path}
+	if err := input.Materialize(t.Context(), ".mid"); err != nil {
+		t.Fatal(err)
+	}
+	path := input.File().Name()
+	p.file = input
 	p.cachedSFPath = "cached.sf2"
 	if err := p.Play(); err != nil {
 		t.Fatal(err)
@@ -308,7 +314,7 @@ func TestPlayerOutputSynthCloseCleansResources(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("temporary synth input remains: %v", err)
 	}
-	if p.cachedSFPath != "" || p.tempFiles != nil {
+	if p.cachedSFPath != "" || p.file != nil {
 		t.Error("Close retained SoundFont cache or temporary paths")
 	}
 	if err := p.Close(); err != nil {

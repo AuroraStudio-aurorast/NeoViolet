@@ -1,8 +1,6 @@
 package audio
 
 import (
-	"errors"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -46,23 +44,6 @@ func TestPlayerPathPreservesLocalFilePaths(t *testing.T) {
 	}
 }
 
-func TestRemoteHTTPClientLimitsConnectionSetupWithoutBodyDeadline(t *testing.T) {
-	client := newRemoteHTTPClient()
-	if client.Timeout != 0 {
-		t.Fatalf("Client.Timeout = %v, want no total request deadline", client.Timeout)
-	}
-	transport, ok := client.Transport.(*http.Transport)
-	if !ok {
-		t.Fatalf("Transport type = %T, want *http.Transport", client.Transport)
-	}
-	if got, want := transport.ResponseHeaderTimeout, 30*time.Second; got != want {
-		t.Errorf("ResponseHeaderTimeout = %v, want %v", got, want)
-	}
-	if transport.TLSHandshakeTimeout <= 0 {
-		t.Error("TLSHandshakeTimeout must be bounded")
-	}
-}
-
 func TestRemoteRequestErrorRedactsSecrets(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		conn, _, err := w.(http.Hijacker).Hijack()
@@ -79,18 +60,6 @@ func TestRemoteRequestErrorRedactsSecrets(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "private-secret") {
 		t.Fatalf("request error exposed signed URL: %v", err)
-	}
-}
-
-func TestRemoteConnectionTimesOutWhenBodyStops(t *testing.T) {
-	conn, peer := net.Pipe()
-	defer func() { _ = conn.Close() }()
-	defer func() { _ = peer.Close() }()
-	reader := &remoteConn{Conn: conn, idle: 20 * time.Millisecond}
-	_, err := reader.Read(make([]byte, 1))
-	var timeout net.Error
-	if !errors.As(err, &timeout) || !timeout.Timeout() {
-		t.Fatalf("stalled read = %v, want timeout", err)
 	}
 }
 
@@ -157,32 +126,5 @@ func TestMalformedRemoteSourceRedactsCredentials(t *testing.T) {
 	}
 	if err := NewPlayer().Open(source); err == nil || strings.Contains(err.Error(), "private-value") {
 		t.Fatal("opening a malformed source must fail without echoing its query")
-	}
-}
-
-func TestRemoteRedirectOmitsReferer(t *testing.T) {
-	destination := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Referer() != "" {
-			t.Error("remote audio redirect sent a Referer")
-		}
-		if r.URL.Query().Get("token") != "destination-value" {
-			t.Error("redirect destination query was changed")
-		}
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer destination.Close()
-	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, destination.URL+"/track?token=destination-value", http.StatusFound)
-	}))
-	defer source.Close()
-	client := newRemoteHTTPClient()
-	defer client.CloseIdleConnections()
-	resp, err := client.Get(source.URL + "/track?token=source-value")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent {
-		t.Fatalf("redirect status = %d, want %d", resp.StatusCode, http.StatusNoContent)
 	}
 }

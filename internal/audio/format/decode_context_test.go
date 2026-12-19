@@ -35,7 +35,7 @@ func TestCachedMP2DecodeStopsReadingOnCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	r := &interruptingDecodeReader{Reader: bytes.NewReader(bytes.Repeat(data, 8)), cancel: cancel}
-	stream, _, err := NewDecoder().DecodeCachedAudio(ctx, r, ".mp2")
+	stream, _, err := NewDecoder().DecodeContext(ctx, r, ".mp2", true)
 	if stream != nil {
 		_ = stream.Close()
 	}

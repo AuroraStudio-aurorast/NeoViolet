@@ -55,3 +55,10 @@ func RequiresOpenMPT(ext string) bool {
 	ext = strings.ToLower(ext)
 	return syntheticFormats[ext] && ext != ".mid" && ext != ".midi" && !synth.GotrackerSupportsExtension(ext)
 }
+
+// IsCandidate accepts discoverable audio extensions, including synthetic
+// formats that may require an optional engine. Only decoding confirms support.
+func IsCandidate(ext string) bool {
+	ext = strings.ToLower(ext)
+	return IsSupportedExt(ext) || IsSyntheticFormat(ext)
+}

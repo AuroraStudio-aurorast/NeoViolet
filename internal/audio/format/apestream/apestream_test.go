@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/format/apetag"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/media/metadata/apetag"
 )
 
 var testDataDir string

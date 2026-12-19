@@ -35,17 +35,11 @@ type Player struct {
 
 // NewPlayer creates a Player with the default format decoder and metadata reader.
 func NewPlayer() *Player {
-	return NewPlayerWithDeps(format.NewDecoder(), format.NewMetadataReader())
-}
-
-// NewPlayerWithDeps creates a Player using the supplied decoder and tag reader.
-// It is used by tests to inject fakes without touching the real format backends.
-func NewPlayerWithDeps(decoder *format.Decoder, tagReader *format.MetadataReader) *Player {
 	return &Player{
 		isPaused:      true,
 		isPlaying:     false,
 		linearVolume:  1.0,
-		decodedSource: decodedSource{decoder: decoder, tagReader: tagReader},
+		decodedSource: decodedSource{decoder: format.NewDecoder(), withMetadata: true},
 	}
 }
 
@@ -95,7 +89,7 @@ func (p *Player) replaceSource(ctx context.Context, open func(*decodedSource, co
 	p.openMu.Unlock()
 	defer p.cancelOpen()
 	next := decodedSource{
-		decoder: p.decoder, tagReader: p.tagReader,
+		decoder: p.decoder, withMetadata: p.withMetadata,
 		sfPath: p.sfPath, trackerBackend: p.trackerBackend,
 		cachedSF: p.cachedSF, cachedSFPath: p.cachedSFPath,
 		synthRate: localSpeaker.sampleRate(),
