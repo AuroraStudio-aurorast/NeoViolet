@@ -48,6 +48,7 @@ type Player struct {
 	decoder        *format.Decoder
 	tagReader      *format.MetadataReader
 	synthCtrl      synth.Controller
+	synthRate      beep.SampleRate
 	synthActive    bool
 	sfPath         string
 	cachedSF       *soundfont.SoundFont

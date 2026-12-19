@@ -99,7 +99,10 @@ func (p *Player) openSynthetic(path, ext string) error {
 
 	// Use the existing output rate when available. A different first track
 	// may still start later, so playback checks the actual rate again.
-	sr := localSpeaker.sampleRate()
+	sr := p.synthRate
+	if sr == 0 {
+		sr = localSpeaker.sampleRate()
+	}
 	if sr == 0 {
 		sr = defaultSynthRate
 	}

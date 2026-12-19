@@ -75,3 +75,34 @@ func TestPrepareWithoutSpeaker(t *testing.T) {
 		})
 	}
 }
+
+func TestPCMReadPreservesTerminalError(t *testing.T) {
+	want := errors.New("decoder stopped")
+	src := &effectSource{err: want}
+	r := PCMReader{source: src, pull: func(dst [][2]float64) (int, bool) {
+		dst[0] = [2]float64{.25, .5}
+		return 1, false
+	}}
+	var dst [2][2]float64
+	if n, err := r.ReadFrames(t.Context(), dst[:]); n != 1 || err != nil || dst[0] != [2]float64{.25, .5} {
+		t.Fatalf("last block = %d, %v, %v", n, err, dst)
+	}
+	if n, err := r.ReadFrames(t.Context(), dst[:]); n != 0 || !errors.Is(err, want) {
+		t.Fatalf("terminal error = %d, %v", n, err)
+	}
+}
+
+func TestPCMIndependentOfSpeaker(t *testing.T) {
+	outputMixer(t)
+	if err := localSpeaker.start(48000); err != nil {
+		t.Fatal(err)
+	}
+	r, err := OpenPCM(t.Context(), "synth/testdata/minimal.mod", PCMOptions{TrackerBackend: "gotracker"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close() }()
+	if r.SampleRate() != 44100 {
+		t.Fatalf("offline rate changed with device: %d", r.SampleRate())
+	}
+}

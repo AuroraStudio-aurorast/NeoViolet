@@ -2,6 +2,7 @@ package audio
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 
@@ -23,6 +24,14 @@ func (r *readSeekCloser) Close() error { return nil }
 // For formats that require a file path (APE, MIDI, tracker), the data is
 // transparently written to a temporary file and opened via the normal Open path.
 func (p *Player) OpenReader(name string, data []byte) error {
+	return p.OpenReaderContext(context.Background(), name, data)
+}
+
+// OpenReaderContext prepares buffered input on behalf of a cancellable load.
+func (p *Player) OpenReaderContext(ctx context.Context, name string, data []byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	logger.Debug("Player.OpenReader", "name", name, "size", len(data))
 
 	if len(data) == 0 {
@@ -59,7 +68,7 @@ func (p *Player) OpenReader(name string, data []byte) error {
 		// Track for cleanup
 		p.tempFiles = append(p.tempFiles, tmpPath)
 		p.mu.Unlock()
-		err = p.Open(tmpPath)
+		err = p.OpenContext(ctx, tmpPath)
 		p.mu.Lock()
 		// Override the path to "stdin" for display purposes
 		p.path = name

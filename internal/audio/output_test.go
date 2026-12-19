@@ -53,7 +53,8 @@ func (s *outputSynth) Streamer() synth.Streamer { return s }
 func (s *outputSynth) Format() beep.Format {
 	return beep.Format{SampleRate: 44100, NumChannels: 2, Precision: 2}
 }
-func (s *outputSynth) Err() error { return nil }
+func (s *outputSynth) Err() error                                 { return nil }
+func (s *outputSynth) StreamPCM(samples [][2]float64) (int, bool) { return s.Stream(samples) }
 func (s *outputSynth) Stream(samples [][2]float64) (int, bool) {
 	if s.closed {
 		panic("streamed closed synth")
