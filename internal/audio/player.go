@@ -1,6 +1,7 @@
 package audio
 
 import (
+	"context"
 	"fmt"
 	"image"
 	"io"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/format"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/synth"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 )
 
@@ -40,6 +42,8 @@ type Player struct {
 	effectSettings EffectsSettings
 	processor      *effectsProcessor
 	completion     *outputCompletion
+	remoteMu       sync.Mutex
+	remoteCancel   context.CancelFunc
 	mu             sync.Mutex
 	streamer       beep.StreamSeekCloser
 	ctrl           *beep.Ctrl
@@ -138,10 +142,16 @@ func (p *Player) SetTrackerBackend(backend string) {
 
 // Open loads a local audio file (or remote URL) for playback.
 func (p *Player) Open(path string) error {
-	logger.Debug("Player.Open", "path", path)
+	return p.OpenContext(context.Background(), path)
+}
 
-	if isURL(path) {
-		return p.openURL(path)
+// OpenContext loads a source and lets callers cancel remote requests and decoding.
+func (p *Player) OpenContext(ctx context.Context, path string) error {
+	p.cancelRemote()
+	logger.Debug("Player.Open", "path", audiourl.Redact(path))
+
+	if audiourl.IsHTTP(path) {
+		return p.openURL(ctx, path)
 	}
 
 	p.mu.Lock()
@@ -453,6 +463,7 @@ func (p *Player) Position() time.Duration {
 
 // Close releases the current track and cleans up resources.
 func (p *Player) Close() error {
+	p.cancelRemote()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 

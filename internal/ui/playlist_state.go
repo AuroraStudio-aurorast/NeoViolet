@@ -5,10 +5,10 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playlist"
@@ -96,7 +96,7 @@ func playlistAvailability(lists []playlist.List) map[string]string {
 	for _, list := range lists {
 		for _, track := range list.Tracks {
 			path := track.Path
-			if checked[path] || strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") {
+			if checked[path] || audiourl.IsHTTP(path) {
 				continue
 			}
 			checked[path] = true
@@ -126,7 +126,7 @@ func playlistAddedAvailability(previous []playlist.List, added []library.Track, 
 	}
 	paths := make(map[string]bool, len(added))
 	for _, track := range added {
-		if !strings.HasPrefix(track.Path, "http://") && !strings.HasPrefix(track.Path, "https://") {
+		if !audiourl.IsHTTP(track.Path) {
 			paths[track.Path] = true
 		}
 	}
@@ -199,10 +199,8 @@ func (m *Model) persistPlaylists(snapshot []playlist.List, selected string, adde
 		job.originalID = list.ID
 	}
 	job.originalCursor = m.pages.savedTrack
-	m.playlists.save = job
 	path := m.playlists.path
 	previous, unavailable := m.playlists.lists, m.playlists.unavailable
-	m.Info.Set("Saving playlist…", 90)
 	job.run = sync.OnceValue(func() playlistSavedMsg {
 		err := playlist.Save(path, job.snapshot)
 		msg := playlistSavedMsg{job: job, err: err}
@@ -211,6 +209,18 @@ func (m *Model) persistPlaylists(snapshot []playlist.List, selected string, adde
 		}
 		return msg
 	})
+	for _, track := range added {
+		if audiourl.Sensitive(track.Path) {
+			m.pages.confirmPlaylistSave = job
+			return nil
+		}
+	}
+	return m.startPlaylistSave(job)
+}
+
+func (m *Model) startPlaylistSave(job *playlistSaveJob) tea.Cmd {
+	m.playlists.save = job
+	m.Info.Set("Saving playlist…", 90)
 	return func() tea.Msg { return job.run() }
 }
 func (m *Model) finishPlaylistSave(msg playlistSavedMsg) tea.Cmd {

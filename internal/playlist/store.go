@@ -7,13 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"unicode"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
 )
 
@@ -39,7 +39,7 @@ func New(name string, tracks []library.Track) (List, error) {
 		if err := validateReference(list.Tracks[i].Path); err != nil {
 			return List{}, err
 		}
-		if !isURL(list.Tracks[i].Path) {
+		if !audiourl.IsHTTP(list.Tracks[i].Path) {
 			path, err := filepath.Abs(list.Tracks[i].Path)
 			if err != nil {
 				return List{}, err
@@ -127,23 +127,19 @@ func validate(lists []List) error {
 			if err := validateReference(track.Path); err != nil {
 				return err
 			}
-			if !isURL(track.Path) && !filepath.IsAbs(track.Path) {
+			if !audiourl.IsHTTP(track.Path) && !filepath.IsAbs(track.Path) {
 				return fmt.Errorf("playlist path must be absolute: %q", track.Path)
 			}
 		}
 	}
 	return nil
 }
-func isURL(path string) bool {
-	return strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://")
-}
 func validateReference(path string) error {
 	if path == "" || path == "-" || path == "stdin" {
 		return fmt.Errorf("stdin cannot be saved; open an audio file or URL")
 	}
 	if strings.Contains(path, "://") {
-		u, err := url.Parse(path)
-		if err != nil || !isURL(path) || u.Host == "" {
+		if _, ok := audiourl.Parse(path); !ok {
 			return fmt.Errorf("playlist reference must be a local file or HTTP(S) URL")
 		}
 		return nil

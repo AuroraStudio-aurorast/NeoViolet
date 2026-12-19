@@ -8,6 +8,8 @@ import (
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 )
 
 // runSave implements ":w" / ":save".
@@ -128,7 +130,7 @@ func runOpen(m *Model, inv invocation) (tea.Model, tea.Cmd) {
 	// arrives as "path "; expandTilde so a completed "~/x.mp3" also opens.
 	path := expandTilde(strings.TrimRightFunc(inv.Rest, unicode.IsSpace))
 	if !validOpenLocation(path) {
-		m.Error.Set("Invalid or unsupported audio file: "+inv.Rest, m.Config.Error.Duration)
+		m.Error.Set("Invalid or unsupported audio source: "+audiourl.Redact(path), m.Config.Error.Duration)
 		return m, nil
 	}
 	return handleLoadTrack(m, LoadTrackMsg{Path: path})
