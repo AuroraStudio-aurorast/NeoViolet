@@ -3,6 +3,7 @@ package audio
 import (
 	"image"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/cover"
 )
 
@@ -22,7 +23,7 @@ func (p *Player) readTags(path string) {
 func (p *Player) Path() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return RedactSource(p.path)
+	return audiourl.Redact(p.path)
 }
 
 // Title returns the track title of the currently loaded audio source.

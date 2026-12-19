@@ -3,7 +3,6 @@ package ui
 import (
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,7 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 )
 
 type browserEntry struct {
@@ -51,7 +50,7 @@ func (m *Model) openFileBrowser(purpose string, field int, start string) tea.Cmd
 		if purpose == "player_binary" && m.pages.draft.GUI.NeovioletPath != "" {
 			start = filepath.Dir(m.pages.draft.GUI.NeovioletPath)
 		}
-		if purpose == "audio" && m.Audio.Player != nil && !remoteAudioLocation(m.Audio.Player.Path()) {
+		if purpose == "audio" && m.Audio.Player != nil && !audiourl.IsHTTP(m.Audio.Player.Path()) {
 			start = filepath.Dir(m.Audio.Player.Path())
 		}
 		if start == "" {
@@ -74,7 +73,7 @@ func (m *Model) fileBrowserLocation(target string) tea.Cmd {
 		return nil
 	}
 	target = expandTilde(target)
-	if !remoteAudioLocation(target) && !filepath.IsAbs(target) && b.directory != "" {
+	if !audiourl.IsHTTP(target) && !filepath.IsAbs(target) && b.directory != "" {
 		target = filepath.Join(b.directory, target)
 	}
 	b.generation++
@@ -84,7 +83,7 @@ func (m *Model) fileBrowserLocation(target string) tea.Cmd {
 	b.err = ""
 	return func() tea.Msg {
 		result := fileBrowserMsg{browser: b, generation: generation, target: target, entries: []browserEntry{}}
-		if remoteAudioLocation(target) {
+		if audiourl.IsHTTP(target) {
 			if purpose != "audio" || !validRemoteAudioLocation(target) {
 				result.err = fmt.Errorf("enter an HTTP(S) audio URL with a host")
 			}
@@ -272,15 +271,12 @@ func (m *Model) updateFileBrowser(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-func remoteAudioLocation(path string) bool {
-	return audio.LooksLikeRemoteSource(path)
-}
 func validRemoteAudioLocation(path string) bool {
-	u, err := url.Parse(path)
-	return err == nil && u.Hostname() != "" && strings.IndexFunc(path, unicode.IsSpace) < 0 && (u.Scheme == "http" || u.Scheme == "https")
+	_, ok := audiourl.Parse(path)
+	return ok && !strings.ContainsFunc(path, unicode.IsSpace)
 }
 func validOpenLocation(path string) bool {
-	if remoteAudioLocation(path) {
+	if audiourl.IsHTTP(path) {
 		return validRemoteAudioLocation(path)
 	}
 	return isValidAudioPath(path)

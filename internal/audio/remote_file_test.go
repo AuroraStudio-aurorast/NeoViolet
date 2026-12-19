@@ -155,7 +155,7 @@ func TestRemoteCachedFileSurvivesRequestCancellation(t *testing.T) {
 	if n, _ := player.streamer.Stream(samples); n != 2 {
 		t.Fatalf("complete cached audio cancelled after open: %d frames", n)
 	}
-	cacheDir := player.file.(*remoteReadSeeker).tempDir
+	cacheDir := player.file.(*remoteCache).tempDir
 	if err := player.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -173,26 +173,29 @@ func TestRemoteRequestCancellationRemainsDetectable(t *testing.T) {
 		t.Fatalf("cancelled Open = %v", err)
 	}
 }
-func TestRemoteCacheRejectsOversizedBodies(t *testing.T) {
-	for _, known := range []bool{true, false} {
-		size := int64(-1)
-		if known {
-			size = 9
-		}
-		response := &http.Response{Body: io.NopCloser(bytes.NewReader([]byte("123456789"))), ContentLength: size}
-		reader, err := newRemoteReadSeeker(response, 8)
-		if err != nil {
-			if !known {
+func TestRemoteCacheSizeLimit(t *testing.T) {
+	for _, size := range []int64{8, -1, 9} {
+		for _, data := range []string{"12345678", "123456789"} {
+			if size >= 0 && int64(len(data)) != size {
+				continue
+			}
+			resp := &http.Response{Body: io.NopCloser(bytes.NewBufferString(data)), ContentLength: size}
+			cache, err := downloadAudio(resp, 8)
+			if len(data) > 8 {
+				if err == nil {
+					_ = cache.Close()
+					t.Fatalf("accepted oversized response with length %d", size)
+				}
+				continue
+			}
+			if err != nil {
 				t.Fatal(err)
 			}
-			continue
-		}
-		defer func() { _ = reader.Close() }()
-		if err := reader.waitDownload(context.Background()); err == nil {
-			t.Fatal("oversized response was cached")
-		}
-		if reader.written > 8 {
-			t.Fatalf("cached %d bytes beyond limit", reader.written)
+			got, err := io.ReadAll(cache.file)
+			_ = cache.Close()
+			if err != nil || string(got) != data {
+				t.Fatalf("cache at limit = %q, %v", got, err)
+			}
 		}
 	}
 }

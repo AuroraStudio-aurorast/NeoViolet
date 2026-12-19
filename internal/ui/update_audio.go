@@ -8,7 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/anim"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
@@ -92,8 +92,8 @@ func handleAudioLoaded(m *Model, msg AudioLoadedMsg) (tea.Model, tea.Cmd) {
 		m.Audio.CurrentSong = msg.Player.Title()
 		logger.Info("Audio loaded", "title", msg.Player.Title(), "artist", msg.Player.Artist())
 	} else {
-		m.Audio.CurrentSong = filepath.Base(audio.RedactSource(msg.Path))
-		logger.Info("Audio loaded (no tags)", "file", filepath.Base(audio.RedactSource(msg.Path)))
+		m.Audio.CurrentSong = filepath.Base(audiourl.Redact(msg.Path))
+		logger.Info("Audio loaded (no tags)", "file", filepath.Base(audiourl.Redact(msg.Path)))
 	}
 	if msg.Player.Artist() != "" {
 		m.Audio.Artist = msg.Player.Artist()
@@ -123,7 +123,7 @@ func handleAudioLoaded(m *Model, msg AudioLoadedMsg) (tea.Model, tea.Cmd) {
 		m.preferredLyricFormat = ""
 		var data *lyrics.Data
 		var err error
-		if !remoteAudioLocation(msg.Path) {
+		if !audiourl.IsHTTP(msg.Path) {
 			data, err = lyrics.FindAndParsePreferred(msg.Path, m.Config.Lyrics.FormatPriority, preferred)
 		}
 		if err != nil {
@@ -158,7 +158,7 @@ func handleLoadTrack(m *Model, msg LoadTrackMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.finishIPCOpen("cancelled", "Superseded by another file")
-	logger.Info("Loading new track", "path", audio.RedactSource(msg.Path))
+	logger.Info("Loading new track", "path", audiourl.Redact(msg.Path))
 	m.loadGeneration++
 	m.queueIntent = nil
 	m.pendingSeek = 0
@@ -196,7 +196,7 @@ func (m *Model) loadTrackAnimation(path string) tea.Cmd {
 	m.heldTrackAnimation = false
 	m.Anim.Close()
 	m.animRequested = false
-	if !follow || remoteAudioLocation(path) {
+	if !follow || audiourl.IsHTTP(path) {
 		return nil
 	}
 	plan := m.layoutPlan()

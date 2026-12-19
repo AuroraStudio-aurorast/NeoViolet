@@ -74,9 +74,13 @@ func (p *pageState) openEditor(title, purpose, value string, field int) tea.Cmd 
 	return p.editor.input.Focus()
 }
 
+func (p *pageState) hasActiveInput() bool {
+	return p.editor != nil || p.picker != "" || p.browser != nil || p.rootEditor ||
+		p.quitSettings || p.confirmPlaylistSave != nil || p.deletePlaylist != ""
+}
+
 func (m *Model) pageOwnsInput() bool {
-	return m.pages != nil && !m.animVisible() && m.UI.Mode == ModeNormal && m.UI.Focus == FocusContent &&
-		(m.pages.editor != nil || m.pages.picker != "" || m.pages.quitSettings || m.pages.browser != nil || m.pages.rootEditor || m.pages.confirmPlaylistSave != nil || m.pages.deletePlaylist != "")
+	return m.pages != nil && m.pages.hasActiveInput() && !m.animVisible() && m.UI.Mode == ModeNormal && m.UI.Focus == FocusContent
 }
 
 func (m *Model) updatePageInput(msg tea.KeyPressMsg) tea.Cmd {

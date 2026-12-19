@@ -8,7 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/fetch"
 )
@@ -99,7 +99,7 @@ func executeCommand(m *Model) (tea.Model, tea.Cmd) {
 	logCommand := cmdText
 	if inv, ok := parseInvocation(cmdText); ok {
 		if spec, known := commandLookup(inv.Name); known && spec.Name == "open" {
-			logCommand = inv.Name + " " + audio.RedactSource(inv.Rest)
+			logCommand = inv.Name + " " + audiourl.Redact(inv.Rest)
 		}
 	}
 	logger.Info("Command executed", "cmd", logCommand)
