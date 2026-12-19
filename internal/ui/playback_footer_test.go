@@ -28,14 +28,22 @@ func TestPlaybackModeFooterUsesCurrentModeAndTheme(t *testing.T) {
 				m.pages.draft.PlaybackMode = config.PlaybackShuffle
 				m.Icons = theme.icons
 				handleResize(m, tea.WindowSizeMsg{Width: 80, Height: 24})
-				rows := strings.Split(stripANSI(renderFooter(m, m.layoutPlan())), "\n")
-				controls := rows[3]
-				want := theme.glyph[i] + " " + playbackModeLabel(mode)
-				if !strings.Contains(controls, want) {
-					t.Fatalf("controls %q do not contain %q", controls, want)
-				}
-				if strings.Index(controls, theme.glyph[i]) < strings.Index(controls, theme.icons.Next) {
-					t.Fatal("mode indicator must follow transport controls")
+				m.Audio.Player = &mockPlayer{}
+				m.session.entries = []queueEntry{{id: 8}, {id: 9}, {id: 7}}
+				m.session.current = 9
+				for _, focus := range []Focus{FocusContent, FocusFooter} {
+					m.UI.Focus = focus
+					rows := strings.Split(stripANSI(renderFooter(m, m.layoutPlan())), "\n")
+					want := theme.glyph[i] + "  02 / 03"
+					if focus == FocusFooter {
+						want = theme.glyph[i] + " " + playbackModeLabel(mode) + "  ·  02 / 03"
+					}
+					if !strings.HasSuffix(strings.TrimRight(rows[1], " "), want) {
+						t.Fatalf("title row %q must end in %q", rows[1], want)
+					}
+					if strings.Contains(rows[3], theme.glyph[i]) || strings.Contains(rows[3], playbackModeLabel(mode)) {
+						t.Fatalf("transport repeats the mode: %q", rows[3])
+					}
 				}
 			})
 		}
@@ -84,7 +92,7 @@ func TestPlaybackModeFooterKeepsNoTrackAndLyricsGeometry(t *testing.T) {
 			handleResize(m, tea.WindowSizeMsg{Width: 68, Height: 17})
 			plan := m.layoutPlan()
 			footer := renderFooter(m, plan)
-			if !strings.Contains(stripANSI(footer), "Shuffle") || lipgloss.Height(footer) != plan.FooterRows {
+			if !strings.Contains(stripANSI(footer), m.Icons.Shuffle) || strings.Contains(stripANSI(footer), " / 00") || lipgloss.Height(footer) != plan.FooterRows {
 				t.Fatal("idle/lyric state hid the mode or changed the footer geometry")
 			}
 		}
@@ -107,4 +115,30 @@ func TestPlaybackFooterSanitizesWideVolumeFill(t *testing.T) {
 	if !strings.Contains(stripANSI(footer), "100%") {
 		t.Fatal("footer lost the volume percentage")
 	}
+}
+
+func TestFooterQueueFollowsAcceptedEntry(t *testing.T) {
+	m := loadedModeQueue(t, config.PlaybackShuffle)
+	m.UI.Focus = FocusContent
+	m.Icons = FallbackIcons
+	handleResize(m, tea.WindowSizeMsg{Width: 68, Height: 17})
+	m.Audio.CurrentSong = strings.Repeat("长歌", 60)
+	check := func(want string) {
+		t.Helper()
+		row := strings.Split(stripANSI(renderFooter(m, m.layoutPlan())), "\n")[1]
+		if lipgloss.Width(row) != 68 || !strings.Contains(row, "…  ") || !strings.HasSuffix(strings.TrimRight(row, " "), want) {
+			t.Fatalf("title row %q must fit and end in %q", row, want)
+		}
+	}
+	check("⇄  01 / 03")
+	m.pages.cursors[1] = 0
+	m.reorderQueue(1)
+	check("⇄  02 / 03")
+	m.removeQueueEntry()
+	check("⇄")
+	m.undoQueueRemoval()
+	check("⇄  02 / 03")
+	m.Config.TrackSwitchMode = config.TrackSwitchOnSuccess
+	m.stepQueue(1)
+	check("⇄  02 / 03")
 }

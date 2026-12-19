@@ -19,6 +19,7 @@ type queueEntry struct {
 }
 type sessionQueue struct {
 	entries                         []queueEntry
+	currentHint                     int
 	current, detached, detachedNext uint64 // detached identifies playback removed from entries.
 	removed                         *queueRemoval
 	shuffle                         shuffleState
@@ -77,6 +78,19 @@ func (m *Model) requestQueueLoad(entry queueEntry, replacement []queueEntry, rep
 	m.queueIntent = &queueLoadIntent{generation: m.loadGeneration, entry: entry.id, track: entry.track, replacement: replacement, replace: replace}
 	return cmd
 }
+
+// Reuse the last position across frames, checking the ID after queue edits.
+func (q *sessionQueue) currentIndex() int {
+	if q.current == 0 {
+		return -1
+	}
+	i := q.currentHint
+	if i < 0 || i >= len(q.entries) || q.entries[i].id != q.current {
+		q.currentHint = queueIndex(q.entries, q.current)
+	}
+	return q.currentHint
+}
+
 func queueIndex(entries []queueEntry, id uint64) int {
 	for i, entry := range entries {
 		if entry.id == id {
@@ -148,7 +162,7 @@ func (m *Model) acceptQueueTrack(path string) {
 		m.session.detachedNext = 0
 		m.session.removed = nil
 	}
-	if index := queueIndex(m.session.entries, m.session.current); index >= 0 {
+	if index := m.session.currentIndex(); index >= 0 {
 		track := &m.session.entries[index].track
 		track.Duration = m.Audio.Duration
 		if m.Audio.CurrentSong != "" {
@@ -161,7 +175,7 @@ func (m *Model) acceptQueueTrack(path string) {
 	}
 	m.acceptShuffleTrack(intent)
 	m.queueEnded = false
-	m.pages.cursors[1] = max(0, queueIndex(m.session.entries, m.session.current))
+	m.pages.cursors[1] = max(0, m.session.currentIndex())
 }
 func (m *Model) failQueueLoad() {
 	if intent := m.queueIntent; intent != nil && intent.shuffle != nil && !intent.replace {
@@ -270,7 +284,7 @@ func (m *Model) advanceQueueAtEnd() tea.Cmd {
 		m.Error.Set(fmt.Sprintf("Playback failed: %v", err), 120)
 		return nil
 	}
-	if m.playbackMode() == config.PlaybackRepeatOne && queueIndex(m.session.entries, m.session.current) >= 0 {
+	if m.playbackMode() == config.PlaybackRepeatOne && m.session.currentIndex() >= 0 {
 		return m.repeatQueueEntry()
 	}
 	cmd := m.stepQueue(1)

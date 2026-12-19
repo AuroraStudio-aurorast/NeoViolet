@@ -92,18 +92,7 @@ func renderFooter(m *Model, plan layoutPlan) string {
 		icon = m.Icons.Pause
 	}
 
-	var songLine string
-	if m.hasAudioTrack() {
-		artist := m.Audio.Artist
-		if artist == "" || artist == "Unknown Artist" {
-			songLine = m.Audio.CurrentSong
-		} else {
-			songLine = fmt.Sprintf("%s - %s", m.Audio.CurrentSong, artist)
-		}
-	} else {
-		songLine = fmt.Sprintf("%s  No audio loaded", m.Icons.Music)
-	}
-	songLine = truncateLine(songLine, plan.Width-2)
+	songLine := renderPlaybackTitle(m, plan.Width-2)
 
 	timeDisplay := formatDuration(m.Audio.Elapsed) + " / " + formatDuration(m.Audio.Duration)
 
