@@ -23,6 +23,10 @@ type Controller struct {
 	List                                    queue.Queue
 	Intent                                  *queue.Intent
 	Factory                                 PlayerFactory
+	Backend                                 string // Name of Factory, used on the next open.
+	Resolve                                 func(name string) (PlayerFactory, error)
+	activeBackend                           string
+	loadingBackend                          backendLoad
 	Input                                   Input
 	Options                                 Options
 	Immediate                               bool
@@ -45,9 +49,13 @@ func (c *Controller) Queue() (queue.Queue, *queue.Intent) { return c.List.Snapsh
 // Snapshot projects current transport state without exposing the player.
 func (c *Controller) Snapshot() Snapshot {
 	s := Snapshot{VolumeRevision: c.volumeRevision, Revision: c.revision, QueueRevision: c.queueRevision, SeekRevision: c.SeekRevision(), LoadID: c.LoadID, TrackID: c.TrackID,
-		Path: audiourl.Redact(c.track.Path), Title: c.track.Title, Artist: c.track.Artist, Album: c.track.Album, Mode: c.Mode,
+		NextBackend: c.Backend,
+		Path:        audiourl.Redact(c.track.Path), Title: c.track.Title, Artist: c.track.Artist, Album: c.track.Album, Mode: c.Mode,
 		HasTrack: c.Player != nil || c.rewind != nil, Loading: c.Pending != nil || c.rewind != nil, Rewinding: c.rewind != nil,
 		Volume: c.Volume, IsPlaying: c.IsPlaying, Elapsed: c.Elapsed, Duration: c.Duration, Progress: c.Progress, Cover: c.cover, Effects: c.Effects}
+	if s.HasTrack {
+		s.Backend = c.activeBackend
+	}
 	if ctl, ok := c.Player.(EffectsController); ok {
 		s.EffectsAvailable = true
 		s.EffectsRate = ctl.EffectsSampleRate()
@@ -73,6 +81,7 @@ func (c *Controller) Close() {
 	c.Pending.Cancel()
 	c.rewind.Cancel()
 	c.Pending, c.rewind, c.Intent = nil, nil, nil
+	c.loadingBackend = backendLoad{}
 	c.Session.Close()
 	c.track = library.Track{}
 	c.cover = nil
@@ -101,6 +110,10 @@ func (c *Controller) Submit(cmd Command) Result {
 			c.List.ResetShuffle(c.Intent)
 			c.queueRevision++
 		}
+	case ValidateBackend:
+		_, err = c.resolveBackend(cmd.Backend)
+	case SwitchBackend:
+		return c.switchBackend(cmd.Backend, cmd.NextOnly)
 	case Open:
 		if cmd.Path == "" {
 			return c.result(Unchanged, errors.New("empty media path"))
@@ -229,11 +242,22 @@ func (c *Controller) begin(path string, intent *queue.Intent, seek time.Duration
 	}
 	c.Intent = intent
 	c.queueRevision++
+	return c.prepare(path, backendLoad{name: c.Backend})
+}
+
+func (c *Controller) prepare(path string, load backendLoad) Result {
+	c.loadingBackend = load
 	ctx, cancel := context.WithCancel(context.Background())
 	pending := NewPending(nil, cancel)
 	c.Pending = pending
-	factory, options, input, id := c.Factory, c.Options, c.Input, c.LoadID
-	r := c.result(Loading, nil)
+	options, input, id := c.Options, c.Input, c.LoadID
+	event := Loading
+	factory := c.Factory
+	if load.replacement != nil {
+		factory = load.replacement
+		event = SwitchingBackend
+	}
+	r := c.result(event, nil)
 	r.Work = func() *Completion {
 		if ctx.Err() != nil {
 			return nil
@@ -334,19 +358,24 @@ func (c *Controller) Complete(msg *Completion) Result {
 	}
 	c.Pending.Cancel()
 	c.Pending = nil
-	intent := c.Intent
-	c.Intent = nil
-	c.queueRevision++
+	load := c.loadingBackend
+	c.loadingBackend = backendLoad{}
 	err := msg.Err
 	if err == nil {
 		if msg.Player == nil {
 			err = errors.New("missing prepared player")
 		} else {
-			err = c.Replace(msg.Player, c.Effects)
+			err = c.Session.replace(msg.Player, c.Effects, load.replacement != nil)
 		}
 	} else if msg.Player != nil {
 		_ = msg.Player.Close()
 	}
+	if load.replacement != nil {
+		return c.finishBackendSwitch(load, err)
+	}
+	intent := c.Intent
+	c.Intent = nil
+	c.queueRevision++
 	// Settle before accepting another command, even if event delivery lags.
 	// An optional seek failure does not undo successful playback.
 	if c.openResult != nil {
@@ -360,6 +389,7 @@ func (c *Controller) Complete(msg *Completion) Result {
 	c.rewind.Cancel()
 	c.rewind = nil
 	c.TrackID = c.LoadID
+	c.activeBackend = load.name
 	c.track = trackInfo(msg.Path, msg.Player)
 	c.cover = msg.Player.CoverImage()
 	c.List.Accept(intent, c.track, c.Mode)
