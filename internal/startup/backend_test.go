@@ -25,7 +25,7 @@ func TestBackendOverridePreservesPreference(t *testing.T) {
 	t.Setenv("TERM_PROGRAM", "")
 	cfg := config.DefaultConfig()
 	cfg.PlaybackBackend = "mpv"
-	factory, err := backend.Factory("beep")
+	factory, err := backend.Factory("beep", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,5 +46,31 @@ func TestStartupWithMPV(t *testing.T) {
 	defer m.Close()
 	if s := m.host.Driver().Snapshot(); s.NextBackend != "mpv" || s.HasTrack || m.player.Error.Visible {
 		t.Fatal("saved mpv selection was not applied to idle engine")
+	}
+}
+
+func TestMPVPathOutsidePATH(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("TERM_PROGRAM", "")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := exe + ".missing"
+	for _, tc := range []struct{ name, saved, override, want string }{
+		{"saved", exe, "", "mpv"},
+		{"session", missing, exe, "mpv"},
+		{"missing override", exe, missing, "beep"},
+		{"relative", "./mpv", "", "beep"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := config.DefaultConfig()
+			cfg.PlaybackBackend, cfg.MPVPath = "mpv", tc.saved
+			m := New("", &cfg, false, 0, 0, BackendOverride{MPVPath: tc.override})
+			defer m.Close()
+			if m.host.Driver().Snapshot().NextBackend != tc.want || m.player.Error.Visible != (tc.want == "beep") || cfg.MPVPath != tc.saved || cfg.PlaybackBackend != "mpv" {
+				t.Fatalf("wrong backend or saved setting: %s", m.player.Error.Message)
+			}
+		})
 	}
 }

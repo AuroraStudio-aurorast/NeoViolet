@@ -163,6 +163,7 @@ type Config struct {
 	TickRate        int                  `json:"tick_rate"`
 	SoundfontPath   string               `json:"soundfont_path"`
 	PlaybackBackend string               `json:"playback_backend"`
+	MPVPath         string               `json:"mpv_path"`
 	TrackerBackend  string               `json:"tracker_backend"`
 	TrackSwitchMode string               `json:"track_switch_mode"` // on_success | immediate
 	PlaybackMode    string               `json:"playback_mode"`     // order | repeat_one | shuffle

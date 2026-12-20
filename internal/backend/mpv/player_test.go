@@ -17,7 +17,7 @@ func realPlayer(t *testing.T) *player {
 	if os.Getenv("TEST_MPV") == "" {
 		t.Skip("set TEST_MPV=1 to run mpv IPC tests")
 	}
-	factory, err := Factory()
+	factory, err := Factory("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestCancelledOpen(t *testing.T) {
 
 func TestMissingExecutable(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	if _, err := Factory(); err == nil {
+	if _, err := Factory(""); err == nil {
 		t.Fatal("mpv unavailable but backend selected")
 	}
 }

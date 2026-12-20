@@ -56,7 +56,7 @@ func TestBrokenBackendReusesDownload(t *testing.T) {
 		_, _ = w.Write(data)
 	}))
 	defer server.Close()
-	factory, err := Factory("mpv")
+	factory, err := Factory("mpv", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,16 +101,16 @@ func TestBrokenBackendReusesDownload(t *testing.T) {
 	}
 }
 
-func mutedFactory(name string) (playback.PlayerFactory, error) {
+func mutedFactory(name, executable string) (playback.PlayerFactory, error) {
 	if name != "beep" {
-		return Factory(name)
+		return Factory(name, executable)
 	}
 	return func(playback.Options) playback.LoadablePlayer { return &mutedBeep{audio.NewPlayer()} }, nil
 }
 
 func TestRemovedExecutableDoesNotReadStdinTwice(t *testing.T) {
 	dir := brokenExecutable(t)
-	factory, err := Factory("mpv")
+	factory, err := Factory("mpv", "")
 	if err != nil {
 		t.Fatal(err)
 	}

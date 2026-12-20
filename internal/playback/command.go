@@ -41,7 +41,8 @@ const (
 type Command struct {
 	Kind          Kind
 	Backend       string
-	NextOnly      bool // SwitchBackend changes only future opens.
+	BackendPath   string // Optional executable for validation or backend selection.
+	NextOnly      bool   // SwitchBackend changes only future opens.
 	Path          string
 	Tracks        []library.Track
 	Index, Delta  int

@@ -33,7 +33,7 @@ func TestBackendCommandPreservesPresentation(t *testing.T) {
 	old.duration, next.duration = time.Minute, time.Minute
 	c := core(m)
 	c.Factory = func(playback.Options) playback.LoadablePlayer { return old }
-	c.Resolve = func(string) (playback.PlayerFactory, error) {
+	c.Resolve = func(string, string) (playback.PlayerFactory, error) {
 		return func(playback.Options) playback.LoadablePlayer { return next }, nil
 	}
 	_, load := dispatcherModel(t, m, LoadTrackMsg{Path: "song.wav"})
@@ -89,7 +89,7 @@ func TestSettingsBackendNextLoad(t *testing.T) {
 	current := &mockPlayer{playing: true}
 	mountPlayer(m, current)
 	c := core(m)
-	c.Resolve = func(string) (playback.PlayerFactory, error) {
+	c.Resolve = func(string, string) (playback.PlayerFactory, error) {
 		return func(playback.Options) playback.LoadablePlayer {
 			return &candidatePlayer{mockPlayer: mockPlayer{duration: time.Minute}}
 		}, nil

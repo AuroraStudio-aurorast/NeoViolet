@@ -16,22 +16,22 @@ type backendLoad struct {
 	selectionChanged bool
 }
 
-func (c *Controller) resolveBackend(name string) (PlayerFactory, error) {
+func (c *Controller) resolveBackend(name, executable string) (PlayerFactory, error) {
 	if c.Resolve == nil || name == "" {
 		return nil, errors.New("playback backend unavailable")
 	}
-	factory, err := c.Resolve(name)
+	factory, err := c.Resolve(name, executable)
 	if err == nil && factory == nil {
 		return nil, errors.New("missing player factory")
 	}
 	return factory, err
 }
 
-func (c *Controller) switchBackend(name string, nextOnly bool) Result {
+func (c *Controller) switchBackend(name, executable string, nextOnly bool) Result {
 	if !nextOnly && (c.Pending != nil || c.rewind != nil) {
 		return c.result(BackendSwitchFailed, errors.New("wait for playback to finish loading"))
 	}
-	factory, err := c.resolveBackend(name)
+	factory, err := c.resolveBackend(name, executable)
 	if err != nil {
 		return c.result(BackendSwitchFailed, err)
 	}

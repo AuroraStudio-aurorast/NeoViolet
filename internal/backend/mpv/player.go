@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"image"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"time"
 
@@ -20,11 +19,11 @@ import (
 )
 
 // Factory resolves the optional executable only when the backend is requested.
-func Factory() (playback.PlayerFactory, error) {
+func Factory(path string) (playback.PlayerFactory, error) {
 	if !supported {
 		return nil, errPlatform
 	}
-	path, err := exec.LookPath(executableName)
+	path, err := executable(path)
 	if err != nil {
 		return nil, fmt.Errorf("mpv backend unavailable: %w", err)
 	}

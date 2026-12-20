@@ -26,7 +26,7 @@ type Controller struct {
 	Intent                                  *queue.Intent
 	Factory                                 PlayerFactory
 	Backend                                 string // Name of Factory, used on the next open.
-	Resolve                                 func(name string) (PlayerFactory, error)
+	Resolve                                 func(name, executable string) (PlayerFactory, error)
 	activeBackend                           string
 	loadingBackend                          backendLoad
 	Input                                   Input
@@ -113,9 +113,9 @@ func (c *Controller) Submit(cmd Command) Result {
 			c.queueRevision++
 		}
 	case ValidateBackend:
-		_, err = c.resolveBackend(cmd.Backend)
+		_, err = c.resolveBackend(cmd.Backend, cmd.BackendPath)
 	case SwitchBackend:
-		return c.switchBackend(cmd.Backend, cmd.NextOnly)
+		return c.switchBackend(cmd.Backend, cmd.BackendPath, cmd.NextOnly)
 	case Open:
 		if cmd.Path == "" {
 			return c.result(Unchanged, errors.New("empty media path"))

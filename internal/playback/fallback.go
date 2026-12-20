@@ -21,7 +21,7 @@ func (c *Controller) retryBackend(load backendLoad, failed Player, path string, 
 		!errors.Is(cause, ErrBackendUnavailable) {
 		return Result{}, false
 	}
-	factory, err := c.resolveBackend(c.Fallback)
+	factory, err := c.resolveBackend(c.Fallback, "")
 	if err != nil {
 		return Result{}, false
 	}

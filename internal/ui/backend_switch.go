@@ -31,7 +31,7 @@ func runBackend(m *Model, inv invocation) (tea.Model, tea.Cmd) {
 		m.Info.Set("Wait for playback to finish loading", 90)
 		return m, nil
 	}
-	r := m.send(playback.Command{Kind: playback.SwitchBackend, Backend: inv.Parts[1]})
+	r := m.send(playback.Command{Kind: playback.SwitchBackend, Backend: inv.Parts[1], BackendPath: m.Config.MPVPath})
 	if r.Err != nil {
 		m.Error.Set(r.Err.Error(), 150)
 		return m, nil

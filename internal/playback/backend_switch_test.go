@@ -13,7 +13,7 @@ func backendController(t *testing.T, current, candidate *controllerPlayer) *Cont
 	t.Helper()
 	c := controllerWithPlayers(t, current)
 	c.Backend = "first"
-	c.Resolve = func(name string) (PlayerFactory, error) {
+	c.Resolve = func(name, _ string) (PlayerFactory, error) {
 		switch name {
 		case "first":
 			return func(Options) LoadablePlayer { return &controllerPlayer{title: "first"} }, nil
@@ -200,7 +200,7 @@ func TestEngineOpenCancelsBackendSwitch(t *testing.T) {
 	e := NewEngine(&Controller{
 		Backend: "first",
 		Factory: func(Options) LoadablePlayer { return new(engineTestPlayer) },
-		Resolve: func(string) (PlayerFactory, error) {
+		Resolve: func(string, string) (PlayerFactory, error) {
 			return func(Options) LoadablePlayer { return blocked }, nil
 		},
 	})

@@ -59,6 +59,16 @@ type Model struct {
 type BackendOverride struct {
 	Name    string
 	Factory playback.PlayerFactory
+	MPVPath string
+}
+
+// Resolve applies a session-only path to both startup and later switches.
+// Never modify the saved configuration to apply an override.
+func (o BackendOverride) Resolve(name, path string) (playback.PlayerFactory, error) {
+	if name == "mpv" && o.MPVPath != "" {
+		path = o.MPVPath
+	}
+	return backend.Factory(name, path)
 }
 
 // New creates the IPC endpoint before setup, without creating a second input loop.
@@ -103,14 +113,14 @@ func (m *Model) activate(cfg *config.Config) {
 		if name == "" {
 			name = "beep"
 		}
-		factory, warning = backend.Factory(name)
+		factory, warning = m.override.Resolve(name, cfg.MPVPath)
 		if warning != nil {
 			name = "beep"
-			factory, _ = backend.Factory(name)
+			factory, _ = m.override.Resolve(name, cfg.MPVPath)
 		}
 	}
 	engine := playback.NewEngine(&playback.Controller{
-		Fallback: "beep", Backend: name, Resolve: backend.Factory, Factory: factory, Input: media.ReadStdin,
+		Fallback: "beep", Backend: name, Resolve: m.override.Resolve, Factory: factory, Input: media.ReadStdin,
 		Session: playback.Session{Volume: cfg.DefaultVolume},
 	})
 	m.host = app.NewHost(engine)
