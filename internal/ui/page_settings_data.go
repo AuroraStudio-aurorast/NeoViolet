@@ -32,6 +32,7 @@ func samplePageSettings() []pageSetting {
 		{group: 3, key: "soundfont_path", label: "MIDI SoundFont", value: "Choose .sf2 file…", kind: "file"},
 		{group: 3, key: "tracker_backend", label: "Tracker backend", value: "auto", options: []string{"auto", "gotracker", "openmpt"}},
 		{group: 3, key: "playback_backend", label: "Playback backend", value: "beep", options: []string{"beep", "mpv"}},
+		{group: 3, key: "mpv_path", label: "mpv executable", kind: "file"},
 		{group: 4, key: "anim.auto", label: "Auto-play sidecar", value: "Off", options: []string{"Off", "On"}},
 		{group: 4, key: "anim.photosensitivity.mode", label: "Flash check", value: "either", options: []string{"either", "declared", "off"}},
 		{group: 4, key: "anim.power.warn_below", label: "Low battery warning", value: "20%"},
