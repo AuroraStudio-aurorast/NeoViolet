@@ -95,6 +95,13 @@ func (e *Engine) run(c *Controller) {
 			if prev != nil && prev != c.Pending {
 				e.publish(Result{Event: Canceled, Snapshot: old})
 			}
+			// Synchronous backend choices only acknowledge the submitter.
+			// Subscribers receive the start and completion of live switches.
+			if r.Event == BackendSwitched || r.Event == BackendSwitchFailed {
+				e.store(c, r.Snapshot)
+				req.reply <- r
+				continue
+			}
 			req.reply <- e.apply(c, r)
 		case msg := <-e.completed:
 			e.apply(c, c.Complete(msg))

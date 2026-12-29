@@ -163,6 +163,7 @@ type Config struct {
 	TickRate        int                  `json:"tick_rate"`
 	SoundfontPath   string               `json:"soundfont_path"`
 	PlaybackBackend string               `json:"playback_backend"`
+	MPVPath         string               `json:"mpv_path"`
 	MPD             MPDConfig            `json:"mpd"`
 	TrackerBackend  string               `json:"tracker_backend"`
 	TrackSwitchMode string               `json:"track_switch_mode"` // on_success | immediate
@@ -201,7 +202,7 @@ func (c *Config) Normalize() bool {
 	default:
 		c.TrackSwitchMode = TrackSwitchOnSuccess
 	}
-	if c.PlaybackBackend != PlaybackBackendMPD && c.PlaybackBackend != PlaybackBackendBeep {
+	if c.PlaybackBackend != "mpv" && c.PlaybackBackend != PlaybackBackendMPD && c.PlaybackBackend != PlaybackBackendBeep {
 		c.PlaybackBackend = PlaybackBackendBeep
 	}
 	if !ValidPlaybackMode(c.PlaybackMode) {

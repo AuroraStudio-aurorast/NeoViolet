@@ -150,6 +150,8 @@ func candidatesFor(ctx completionContext) []candidate {
 			return nil
 		}
 		switch spec.Name {
+		case "backend":
+			return filterCandidates([]candidate{{Value: "beep", Desc: "Built-in playback"}, {Value: "mpv", Desc: "External mpv player"}}, ctx.Seg.Prefix)
 		case "mode":
 			return filterCandidates(playbackModeCandidates, ctx.Seg.Prefix)
 		case "lrc":

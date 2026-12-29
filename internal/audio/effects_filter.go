@@ -4,9 +4,9 @@ import (
 	"math"
 
 	"github.com/gopxl/beep/v2"
-)
 
-var effectFrequencies = [5]float64{80, 250, 1000, 4000, 12000}
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
+)
 
 type biquadCoefficients struct {
 	b0, b1, b2, a1, a2 float64
@@ -34,7 +34,7 @@ func newEffectsProcessor(source beep.Streamer, rate beep.SampleRate, settings Ef
 }
 func prepareEffects(settings EffectsSettings, rate beep.SampleRate) effectsPreset {
 	result := effectsPreset{settings: settings, gain: math.Pow(10, settings.PreampDB/20)}
-	for i, frequency := range effectFrequencies {
+	for i, frequency := range playback.EffectFrequencies() {
 		gain := settings.Gains[i]
 		if gain == 0 || frequency >= float64(rate)/2 {
 			continue

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/internal/source"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
 )
 
 // OpenReader opens audio from an in-memory byte buffer (e.g. from stdin).
@@ -17,4 +18,9 @@ func (p *Player) OpenReader(name string, data []byte) error {
 // OpenReaderContext prepares buffered input on behalf of a cancellable load.
 func (p *Player) OpenReaderContext(ctx context.Context, name string, data []byte) error {
 	return p.replaceSource(ctx, func(s *source.Source, ctx context.Context) error { return s.OpenBytes(ctx, name, data) })
+}
+
+// OpenMedia takes ownership of an already acquired source, including on failure.
+func (p *Player) OpenMedia(ctx context.Context, input *media.Source) error {
+	return p.replaceSource(ctx, func(s *source.Source, ctx context.Context) error { return s.OpenInput(ctx, input) })
 }

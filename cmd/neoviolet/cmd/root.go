@@ -36,6 +36,7 @@ Open a direct online audio URL with:
 }
 
 var (
+	flagMPVPath   string
 	flagVolume    int  // --vol: initial volume percentage (0–100)
 	flagSeek      int  // --seek: seek to position in seconds
 	flagXDGConfig bool // --xdg-config: use XDG standard config path
@@ -44,7 +45,8 @@ var (
 func init() {
 	rootCmd.CompletionOptions.DisableDefaultCmd = true
 	rootCmd.SetVersionTemplate("NeoViolet version {{.Version}}\n")
-	rootCmd.Flags().String("backend", "", "playback backend for this run (beep or mpd)")
+	rootCmd.Flags().String("backend", "", "override saved playback backend for this session (beep, mpv or mpd)")
+	rootCmd.Flags().StringVar(&flagMPVPath, "mpv-path", "", "absolute mpv executable path for this session (overrides NEOVIOLET_MPV and mpv_path)")
 	rootCmd.Flags().String("mpd-address", "", "dedicated MPD host:port or Unix socket (password via NEOVIOLET_MPD_PASSWORD)")
 	rootCmd.Flags().String("mpd-partition", "", "existing MPD partition with an empty queue")
 	rootCmd.Flags().String("mpd-music-dir", "", "absolute local path corresponding to the MPD music directory")
@@ -61,6 +63,13 @@ func playbackTarget(cmd *cobra.Command, cfg *config.Config) (string, config.MPDC
 		}
 	}
 	return name, target
+}
+
+func mpvOverride(explicit bool, path string) string {
+	if explicit {
+		return path
+	}
+	return os.Getenv("NEOVIOLET_MPV")
 }
 
 func runRoot(cmd *cobra.Command, args []string) error {
@@ -93,10 +102,16 @@ func runRoot(cmd *cobra.Command, args []string) error {
 			logger.Warn("Failed to load config", "err", err)
 		}
 	}
-	factory, err := startup.BackendFactory(playbackTarget(cmd, cfg))
-	if err != nil {
-		cmd.PrintErrln(err)
-		return err
+	// Resolve after loading config so --backend mpv honors a saved executable.
+	override := startup.BackendOverride{MPVPath: mpvOverride(cmd.Flags().Changed("mpv-path"), flagMPVPath)}
+	name, target := playbackTarget(cmd, cfg)
+	if cmd.Flags().Changed("backend") || name == config.PlaybackBackendMPD {
+		factory, err := override.StartupFactory(name, cfg.MPVPath, target)
+		if err != nil {
+			cmd.PrintErrln(err)
+			return err
+		}
+		override.Name, override.Factory = name, factory
 	}
 	// Keep the startup decision fixed when settings are saved during playback.
 	mediaCtlEnabled := cfg.MediaCtl.Enabled
@@ -113,7 +128,7 @@ func runRoot(cmd *cobra.Command, args []string) error {
 			}
 		}()
 
-		model := startup.New(filePath, cfg, needsWizard, seekDuration, flagVolume, factory)
+		model := startup.New(filePath, cfg, needsWizard, seekDuration, flagVolume, override)
 		if mediaCtlEnabled {
 			model.EnableMedia()
 		}

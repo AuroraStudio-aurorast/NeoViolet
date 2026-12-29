@@ -69,7 +69,11 @@ func (p *pageState) renderSettings(c *pageCanvas, focused bool) {
 			c.highlight(y, 1, w-2)
 		}
 	}
-	c.dim(h-1, 1, "Enter Edit · s Save · 1-8 Group · r Default")
+	hint := "Enter Edit · s Save · 1-8 Group · r Default"
+	if current.key == "mpv_path" {
+		hint = "Enter Browse · e Type path · x Clear · s Save"
+	}
+	c.dim(h-1, 1, hint)
 }
 
 func (p *pageState) jumpGroup(group int) {

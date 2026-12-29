@@ -20,6 +20,9 @@ func (b *fileBrowser) render(c *pageCanvas) {
 	if b.purpose == "player_binary" {
 		title = "Choose player executable"
 	}
+	if b.purpose == "mpv_binary" {
+		title = "Choose mpv executable"
+	}
 	status := fmt.Sprintf("%d items", len(b.entries))
 	if b.loading {
 		status = "Reading…"
@@ -48,7 +51,7 @@ func (b *fileBrowser) render(c *pageCanvas) {
 		case entry.directory:
 			name += "/"
 			kind = "folder"
-		case b.purpose == "player_binary":
+		case binaryPicker(b.purpose):
 			kind = "program"
 		case b.purpose == "soundfont":
 			kind = ".sf2"
@@ -64,7 +67,7 @@ func (b *fileBrowser) render(c *pageCanvas) {
 	switch {
 	case b.err != "":
 		c.label(h-2, 1, browserDisplayText(b.err))
-	case b.purpose == "soundfont" || b.purpose == "player_binary":
+	case b.purpose == "soundfont" || binaryPicker(b.purpose):
 		c.dim(h-2, 1, "Selection edits the draft; s saves after returning")
 	default:
 		c.dim(h-2, 1, "Enter opens the file; Esc keeps the current track")

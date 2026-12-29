@@ -3,6 +3,8 @@ package playback
 import (
 	"context"
 	"sync"
+
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
 )
 
 // Pending protects an exclusive handoff between the preparing worker and
@@ -13,6 +15,7 @@ type Pending struct {
 	canceled bool
 	cancel   context.CancelFunc
 	held     Player
+	input    *media.Source
 }
 
 // NewPending starts an open (nil player) or a deferred rewind (current player).
@@ -27,15 +30,30 @@ func (l *Pending) Cancel() {
 	}
 	l.mu.Lock()
 	l.canceled = true
+	input := l.input
+	l.input = nil
 	p, cancel := l.held, l.cancel
 	l.held, l.cancel = nil, nil
 	l.mu.Unlock()
 	if cancel != nil {
 		cancel()
 	}
+	if input != nil {
+		_ = input.Close()
+	}
 	if p != nil {
 		_ = p.Close()
 	}
+}
+
+// takeInput gives the worker exclusive ownership until delivery. A canceled
+// job that never starts releases its cached media via Cancel instead.
+func (l *Pending) takeInput() (*media.Source, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	input := l.input
+	l.input = nil
+	return input, !l.canceled
 }
 
 // Claim transfers the held player, including its request lifetime, to the caller.

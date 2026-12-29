@@ -16,6 +16,9 @@ func (m *Model) settingsSavedNotice(changed map[string]bool, revision uint64) st
 			break
 		}
 	}
+	if !guiChanged && changed["playback_backend"] && m.Config.PlaybackBackend != "mpd" {
+		return "Configuration saved. Next load uses " + m.Config.PlaybackBackend
+	}
 	if !guiChanged {
 		return "Configuration saved"
 	}

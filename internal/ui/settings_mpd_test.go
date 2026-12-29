@@ -10,11 +10,12 @@ import (
 
 func TestMPDSettingsSaveForNextStart(t *testing.T) {
 	m := wiredSettingsModel(t)
-	i := settingIndex(m, "Playback backend (restart)")
+	i := settingIndex(m, "Playback backend")
 	if i < 0 || m.pages.settings[i].group != 3 || m.pages.settings[i].value != "beep" {
 		t.Fatal("missing default playback backend in Playback Engines")
 	}
 	m.pages.cursors[3] = i
+	pageKey(m, tea.KeyEnter, "")
 	pageKey(m, tea.KeyEnter, "")
 	want := config.MPDConfig{Address: "music.local:6601", Partition: "Living room", MusicDir: t.TempDir()}
 	editRealSetting(t, m, "MPD address (restart)", want.Address)
@@ -41,7 +42,7 @@ func TestMPDSettingsSaveForNextStart(t *testing.T) {
 func TestMPDSettingsRejectInvalidDraft(t *testing.T) {
 	m := wiredSettingsModel(t)
 	for label, value := range map[string]string{
-		"Playback backend (restart)": "unknown",
+		"Playback backend":           "unknown",
 		"MPD address (restart)":      "secret@host:6600",
 		"MPD partition (restart)":    "one\ntwo",
 		"MPD music folder (restart)": "relative",

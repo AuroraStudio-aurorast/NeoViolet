@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/app"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/library"
@@ -24,6 +25,7 @@ type fixtureDriver struct {
 
 func newFixture(path string, cfg *config.Config, f playback.PlayerFactory) *Model {
 	d := &fixtureDriver{}
+	d.Backend, d.Resolve = "beep", backend.Factory
 	d.Factory, d.Input, d.Volume = f, media.ReadStdin, cfg.DefaultVolume
 	d.m = newModel(path, cfg, app.NewHost(d))
 	return d.m

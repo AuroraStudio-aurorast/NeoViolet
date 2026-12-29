@@ -12,7 +12,7 @@ import (
 // reintroduce the backend through another package. Tests may use real fixtures.
 func TestArchitectureDependencies(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), "go", "list", "-json=ImportPath,Imports,Deps",
-		"./internal/backend/...", "./internal/app/...", "./internal/config/...", "./internal/library/...", "./internal/playlist/...",
+		"./internal/backend/mpv/...", "./internal/backend/mpd/...", "./internal/app/...", "./internal/config/...", "./internal/library/...", "./internal/playlist/...",
 		"./internal/media/...", "./internal/audio/pcm/...", "./internal/audio/internal/source/...", "./internal/playback/...", "./internal/lyrics/...", "./internal/ipc/...", "./internal/ui/...")
 	cmd.Dir = "../.."
 	var stderr bytes.Buffer
@@ -71,6 +71,11 @@ func forbiddenDependency(pkg, dep string) bool {
 	}
 	if under(dep, "mediactl") {
 		return true
+	}
+	if pkg == "backend/mpv" {
+		// Shared codecs and PCM rendering are allowed; the concrete Beep
+		// player, speaker, application host and GUI protocol are not.
+		return under(dep, "app") || under(dep, "ipc") || under(dep, "lyrics") || under(dep, "config")
 	}
 	if pkg == "app/collection" {
 		return dep == "playback" || under(dep, "ipc") || under(dep, "lyrics")
