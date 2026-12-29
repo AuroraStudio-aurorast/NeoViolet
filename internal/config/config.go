@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/catalog"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 )
 
@@ -202,8 +203,8 @@ func (c *Config) Normalize() bool {
 	default:
 		c.TrackSwitchMode = TrackSwitchOnSuccess
 	}
-	if c.PlaybackBackend != "mpv" && c.PlaybackBackend != PlaybackBackendMPD && c.PlaybackBackend != PlaybackBackendBeep {
-		c.PlaybackBackend = PlaybackBackendBeep
+	if _, ok := catalog.Lookup(c.PlaybackBackend); !ok {
+		c.PlaybackBackend = catalog.Default
 	}
 	if !ValidPlaybackMode(c.PlaybackMode) {
 		c.PlaybackMode = PlaybackOrder
@@ -325,7 +326,7 @@ func DefaultConfig() Config {
 		SoundfontPath:   "",
 		TrackerBackend:  "auto",
 		TrackSwitchMode: TrackSwitchOnSuccess,
-		PlaybackBackend: PlaybackBackendBeep,
+		PlaybackBackend: catalog.Default,
 		MPD:             MPDConfig{Address: DefaultMPDAddress},
 		PlaybackMode:    PlaybackOrder,
 		Lyrics: LyricsConfig{

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/catalog"
 )
 
 var saveMu sync.Mutex
@@ -27,7 +29,7 @@ func (c Config) Clone() Config {
 // Save serializes writers and replaces the configuration only after a complete
 // same-directory temporary file has been written and closed successfully.
 func (c *Config) Save() error {
-	if c.PlaybackBackend == PlaybackBackendMPD || c.MPD != (MPDConfig{}) {
+	if c.PlaybackBackend == catalog.MPD || c.MPD != (MPDConfig{}) {
 		if err := c.MPD.Validate(); err != nil {
 			return err
 		}

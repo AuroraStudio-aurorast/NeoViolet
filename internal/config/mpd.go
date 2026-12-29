@@ -10,12 +10,8 @@ import (
 	"unicode"
 )
 
-// Playback backend names and the default local daemon endpoint.
-const (
-	PlaybackBackendBeep = "beep"
-	PlaybackBackendMPD  = "mpd"
-	DefaultMPDAddress   = "127.0.0.1:6600"
-)
+// DefaultMPDAddress selects the local daemon.
+const DefaultMPDAddress = "127.0.0.1:6600"
 
 // MPDConfig identifies the daemon and maps its music root to a local folder.
 type MPDConfig struct {

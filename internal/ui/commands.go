@@ -70,7 +70,7 @@ var commands = []commandSpec{
 		Run:     runForceQuit,
 	},
 	{Name: "p", Desc: "Toggle play/pause", Run: runPlayPause},
-	{Name: "backend", Args: "[beep|mpv]", Desc: "Show or switch the session playback backend", Run: runBackend},
+	{Name: "backend", Args: backendArgs, Desc: "Show or switch the session playback backend", Run: runBackend},
 	{Name: "mode", Args: playbackModeArgs, Desc: "Show or set playback mode", Run: runMode},
 	{Name: "vol", Args: "<0.0-1.0>", Desc: "Set playback volume", Run: runVolume},
 	{Name: "seek", Args: "<time|+/-offset>", Desc: "Seek within the current track", Run: runSeek},

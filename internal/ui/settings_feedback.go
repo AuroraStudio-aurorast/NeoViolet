@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/catalog"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 )
 
@@ -16,7 +17,7 @@ func (m *Model) settingsSavedNotice(changed map[string]bool, revision uint64) st
 			break
 		}
 	}
-	if !guiChanged && changed["playback_backend"] && m.Config.PlaybackBackend != "mpd" {
+	if !guiChanged && changed["playback_backend"] && !catalog.StartupOnly(m.Config.PlaybackBackend) {
 		return "Configuration saved. Next load uses " + m.Config.PlaybackBackend
 	}
 	if !guiChanged {
