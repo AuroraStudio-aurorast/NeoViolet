@@ -9,6 +9,7 @@ import (
 	"github.com/gopxl/beep/v2"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/internal/source"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
 )
 
 // Options selects the synthesis engines for MIDI and tracker sources.
@@ -38,10 +39,16 @@ func OpenBytes(ctx context.Context, data []byte, opts Options) (*Reader, error) 
 	return openPCM(ctx, opts, func(p *source.Source) error { return p.OpenBytes(ctx, "stdin", data) })
 }
 
-func openPCM(ctx context.Context, opts Options, open func(*source.Source) error) (*Reader, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
+// OpenSource takes ownership of an existing input even when opening fails.
+// Remote cache files retain their origin and decoder restrictions.
+func OpenSource(ctx context.Context, input *media.Source, opts Options) (*Reader, error) {
+	if input == nil {
+		return nil, os.ErrInvalid
 	}
+	return openPCM(ctx, opts, func(p *source.Source) error { return p.OpenInput(ctx, input) })
+}
+
+func openPCM(ctx context.Context, opts Options, open func(*source.Source) error) (*Reader, error) {
 	p := &source.Source{}
 	p.SoundfontPath, p.TrackerBackend = opts.SoundfontPath, opts.TrackerBackend
 

@@ -36,6 +36,8 @@ Open a direct online audio URL with:
 }
 
 var (
+	flagBackend   string
+	flagMPVPath   string
 	flagVolume    int  // --vol: initial volume percentage (0–100)
 	flagSeek      int  // --seek: seek to position in seconds
 	flagXDGConfig bool // --xdg-config: use XDG standard config path
@@ -44,12 +46,21 @@ var (
 func init() {
 	rootCmd.CompletionOptions.DisableDefaultCmd = true
 	rootCmd.SetVersionTemplate("NeoViolet version {{.Version}}\n")
+	rootCmd.Flags().StringVar(&flagBackend, "backend", "", "override saved playback backend for this session (beep or mpv)")
+	rootCmd.Flags().StringVar(&flagMPVPath, "mpv-path", "", "absolute mpv executable path for this session (overrides NEOVIOLET_MPV and mpv_path)")
 	rootCmd.Flags().IntVar(&flagVolume, "vol", 0, "initial volume (0-100, 0=default)")
 	rootCmd.Flags().IntVar(&flagSeek, "seek", 0, "seek to position in seconds at start")
 	rootCmd.Flags().BoolVar(&flagXDGConfig, "xdg-config", false, "store config at XDG standard path (~/.config/neoviolet/config.json)")
 }
 
-func runRoot(_ *cobra.Command, args []string) error {
+func mpvOverride(explicit bool, path string) string {
+	if explicit {
+		return path
+	}
+	return os.Getenv("NEOVIOLET_MPV")
+}
+
+func runRoot(cmd *cobra.Command, args []string) error {
 	if err := logger.Init(); err != nil {
 		return err
 	}
@@ -79,6 +90,16 @@ func runRoot(_ *cobra.Command, args []string) error {
 			logger.Warn("Failed to load config", "err", err)
 		}
 	}
+	// Resolve after loading config so --backend mpv honors a saved executable.
+	override := startup.BackendOverride{MPVPath: mpvOverride(cmd.Flags().Changed("mpv-path"), flagMPVPath)}
+	if cmd.Flags().Changed("backend") {
+		factory, err := override.Resolve(flagBackend, cfg.MPVPath)
+		if err != nil {
+			cmd.PrintErrln(err)
+			return err
+		}
+		override.Name, override.Factory = flagBackend, factory
+	}
 	// Keep the startup decision fixed when settings are saved during playback.
 	mediaCtlEnabled := cfg.MediaCtl.Enabled
 
@@ -94,7 +115,7 @@ func runRoot(_ *cobra.Command, args []string) error {
 			}
 		}()
 
-		model := startup.New(filePath, cfg, needsWizard, seekDuration, flagVolume)
+		model := startup.New(filePath, cfg, needsWizard, seekDuration, flagVolume, override)
 		if mediaCtlEnabled {
 			model.EnableMedia()
 		}

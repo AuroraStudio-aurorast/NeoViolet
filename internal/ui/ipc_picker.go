@@ -21,6 +21,9 @@ type nativeSelectionMsg struct {
 }
 
 func settingFilePurpose(key string) string {
+	if key == "mpv_path" {
+		return "mpv_binary"
+	}
 	if key == "gui.neoviolet_path" {
 		return "player_binary"
 	}
@@ -29,6 +32,11 @@ func settingFilePurpose(key string) string {
 
 // The terminal browser stays available when no capable GUI is attached.
 func (m *Model) openFilePicker(purpose string, field int, start string) tea.Cmd {
+	// The GUI's player_binary dialog selects NeoViolet itself. Keep mpv
+	// selection in the embedded terminal, including with older wrappers.
+	if purpose == "mpv_binary" {
+		return m.openFileBrowser(purpose, field, start)
+	}
 	wire := purpose
 	if purpose == "directory" {
 		wire = "library_directory"

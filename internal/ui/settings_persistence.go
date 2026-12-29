@@ -92,12 +92,36 @@ func (m *Model) saveSettings(quit bool) tea.Cmd {
 	return m.startConfigSave(candidate, changed, quit)
 }
 
+// A path-only edit refreshes mpv for the next open without switching a
+// Beep session that has no mpv preference. A backend edit takes priority.
+func backendForSave(cfg config.Config, changed map[string]bool, next string) string {
+	if changed["playback_backend"] {
+		return cfg.PlaybackBackend
+	}
+	if changed["mpv_path"] && (cfg.PlaybackBackend == "mpv" || next == "mpv") {
+		return "mpv"
+	}
+	return ""
+}
+
 func (m *Model) startConfigSave(candidate config.Config, changed map[string]bool, quit bool) tea.Cmd {
 	job := &configSaveJob{changed: changed, quit: quit}
+	var backendErr error
+	// A configured executable is validated on the save worker even when a
+	// session override currently points to a different copy of mpv.
+	if name := backendForSave(candidate, changed, m.Audio.NextBackend); name != "" && (name != "mpv" || candidate.MPVPath == "") {
+		backendErr = m.send(playback.Command{Kind: playback.ValidateBackend, Backend: name, BackendPath: candidate.MPVPath}).Err
+	}
 	job.write = m.preferences.StartSettings(candidate, func(snapshot config.Config) error {
+		if backendErr != nil {
+			return backendErr
+		}
 		var err error
 		if changed["soundfont_path"] {
 			_, err = parseSetting(pageSetting{key: "soundfont_path"}, snapshot.SoundfontPath)
+		}
+		if err == nil && (changed["mpv_path"] || changed["playback_backend"] && snapshot.PlaybackBackend == "mpv") && snapshot.MPVPath != "" {
+			_, err = validateNativePath("player_binary", snapshot.MPVPath)
 		}
 		if err == nil && changed["gui.neoviolet_path"] && snapshot.GUI.NeovioletPath != "" {
 			_, err = validateNativePath("player_binary", snapshot.GUI.NeovioletPath)
@@ -138,6 +162,10 @@ func (m *Model) finishSettingsSave(msg configSavedMsg) tea.Cmd {
 		m.send(playback.Command{Kind: playback.SetVolume, Volume: cfg.DefaultVolume})
 	}
 	m.applySavedSettings(cfg, msg.job.changed)
+	var backendErr error
+	if name := backendForSave(cfg, msg.job.changed, m.Audio.NextBackend); name != "" {
+		backendErr = m.send(playback.Command{Kind: playback.SwitchBackend, Backend: name, BackendPath: cfg.MPVPath, NextOnly: true}).Err
+	}
 	if msg.job.preserveDraft {
 		draft, changed := configValues(m.pages.draft), m.pages.changed
 		formats, enabled := m.pages.formats, m.pages.enabled
@@ -157,7 +185,12 @@ func (m *Model) finishSettingsSave(msg configSavedMsg) tea.Cmd {
 	if r := msg.job.receipt; r != nil {
 		m.ipcResult(r.session, r.id, "succeeded", "")
 	}
-	m.Info.SetSuccess(m.settingsSavedNotice(msg.job.changed, revision), max(90, m.Config.Error.Duration))
+	if backendErr != nil {
+		m.Info.Visible = false
+		m.Error.Set("Configuration saved but backend unavailable: "+backendErr.Error(), 180)
+	} else {
+		m.Info.SetSuccess(m.settingsSavedNotice(msg.job.changed, revision), max(90, m.Config.Error.Duration))
+	}
 	if msg.job.saveDraft {
 		return m.saveSettings(msg.job.quit)
 	}

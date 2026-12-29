@@ -166,7 +166,7 @@ func parseSetting(f pageSetting, text string) (any, error) {
 			return nil, fmt.Errorf("enter a font name (1–128 characters)")
 		}
 		return text, nil
-	case "gui.neoviolet_path":
+	case "gui.neoviolet_path", "mpv_path":
 		if text == "" {
 			return "", nil
 		}

@@ -39,6 +39,8 @@ type fileBrowserMsg struct {
 	err        error
 }
 
+func binaryPicker(purpose string) bool { return purpose == "player_binary" || purpose == "mpv_binary" }
+
 func (m *Model) openFileBrowser(purpose string, field int, start string) tea.Cmd {
 	if m.Anim != nil {
 		m.Anim.Close()
@@ -46,6 +48,9 @@ func (m *Model) openFileBrowser(purpose string, field int, start string) tea.Cmd
 	if start == "" {
 		if purpose == "soundfont" && m.pages.draft.SoundfontPath != "" {
 			start = filepath.Dir(m.pages.draft.SoundfontPath)
+		}
+		if purpose == "mpv_binary" && m.pages.draft.MPVPath != "" {
+			start = filepath.Dir(m.pages.draft.MPVPath)
 		}
 		if purpose == "player_binary" && m.pages.draft.GUI.NeovioletPath != "" {
 			start = filepath.Dir(m.pages.draft.GUI.NeovioletPath)
@@ -116,7 +121,7 @@ func (m *Model) fileBrowserLocation(target string) tea.Cmd {
 			if purpose == "soundfont" && result.err == nil {
 				_, result.err = parseSetting(pageSetting{key: "soundfont_path"}, absolute)
 			}
-			if purpose == "player_binary" {
+			if binaryPicker(purpose) {
 				result.err = validatePlayerBinary(absolute)
 			}
 			return result
@@ -152,7 +157,7 @@ func readBrowserDirectory(path, purpose string) ([]browserEntry, error) {
 		if purpose == "soundfont" {
 			allowed = strings.EqualFold(filepath.Ext(entry.Name()), ".sf2")
 		}
-		if purpose == "player_binary" && regular {
+		if binaryPicker(purpose) && regular {
 			info, err := os.Stat(full)
 			allowed = err == nil && isPlayerBinary(full, info)
 		}
@@ -204,7 +209,7 @@ func (m *Model) applyFileBrowser(msg fileBrowserMsg) tea.Cmd {
 		m.pages.editor = nil
 		return nil
 	}
-	if b.purpose == "soundfont" || b.purpose == "player_binary" {
+	if b.purpose == "soundfont" || binaryPicker(b.purpose) {
 		if err := m.pages.applyDraftValue(b.field, msg.target); err != nil {
 			b.err = err.Error()
 			return nil

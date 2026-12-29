@@ -62,13 +62,15 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: >-
           sudo apt-get update -qq &&
-          sudo apt-get install -y -qq ${{ matrix.apt }}
+          sudo apt-get install -y -qq ${{ matrix.apt }} mpv
       - name: Setup Rust
         run: |
           rustup toolchain install "$RUST_VERSION" --profile minimal \
             --component clippy,rustfmt
           rustup default "$RUST_VERSION"
       - name: Go tests (race)
+        env:
+          TEST_MPV: ${{ runner.os == 'Linux' && '1' || '' }}
         run: make test/race
       - name: Lint (golangci-lint)
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a

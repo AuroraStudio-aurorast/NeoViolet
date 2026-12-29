@@ -75,14 +75,19 @@ func (p *Source) OpenPath(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	ext, err := p.decoder.DetectFormatByMagic(input.File())
-	if err != nil {
-		ext = input.Extension
-		if input.Remote && !format.IsSupportedExt(ext) {
-			ext = format.MIMETypeToExt(input.MIME)
-		}
+	return p.OpenInput(ctx, input)
+}
+
+// OpenInput takes ownership of previously acquired media, even on failure.
+func (p *Source) OpenInput(ctx context.Context, input *media.Source) error {
+	p.Input = input
+	if err := ctx.Err(); err != nil {
+		return err
 	}
-	return p.openInput(ctx, input, ext, nil)
+	if _, err := input.Reader().Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	return p.openInput(ctx, input, format.DetectSource(input), nil)
 }
 
 // The source takes ownership even on failure. The preparation caller closes
@@ -118,8 +123,11 @@ func (p *Source) openInput(ctx context.Context, input *media.Source, ext string,
 		var info metadata.Info
 		if data != nil {
 			info = metadata.ReadBytes(data)
+		} else if file := input.File(); file != nil {
+			// A transferred input may have a display name rather than a local path.
+			info = metadata.Read(file.Name())
 		} else {
-			info = metadata.Read(input.Path)
+			info = metadata.ReadFrom(input.Reader())
 		}
 		if info.Title != "" {
 			p.Tags.Title = info.Title

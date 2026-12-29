@@ -33,11 +33,16 @@ const (
 	Move
 	Configure
 	Poll
+	SwitchBackend
+	ValidateBackend
 )
 
 // Command describes one requested action. Tracks is borrowed only until submission returns.
 type Command struct {
 	Kind          Kind
+	Backend       string
+	BackendPath   string // Optional executable for validation or backend selection.
+	NextOnly      bool   // SwitchBackend changes only future opens.
 	Path          string
 	Tracks        []library.Track
 	Index, Delta  int
@@ -56,6 +61,7 @@ type Snapshot struct {
 	Revision, QueueRevision, SeekRevision, VolumeRevision uint64
 	LoadID, TrackID                                       int
 	Path, Title, Artist, Album, Mode                      string
+	Backend, NextBackend                                  string // Active track and selected factory, respectively.
 	HasTrack, Loading, IsPlaying, Rewinding               bool
 	Volume, Progress                                      float64
 	Duration, Elapsed                                     time.Duration
@@ -80,10 +86,14 @@ const (
 	Exhausted
 	PlaybackFailed
 	Canceled
+	SwitchingBackend
+	BackendSwitched
+	BackendSwitchFailed
 )
 
 // Result includes any work for an external scheduler. Engine runs that work itself.
 type Result struct {
+	FallbackFrom string // Original backend when automatic recovery was attempted.
 	// OpenResult is the submitter's one-shot receipt for Open. A nil error
 	// means the track started. Cancellation closes it without sending.
 	OpenResult <-chan error

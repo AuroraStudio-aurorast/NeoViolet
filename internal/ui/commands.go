@@ -66,10 +66,11 @@ var commands = []commandSpec{
 	{
 		Name:    "quit!",
 		Aliases: []string{"q!", "wq!"},
-		Desc:    "Force quit without cleanup",
+		Desc:    "Force quit without saving",
 		Run:     runForceQuit,
 	},
 	{Name: "p", Desc: "Toggle play/pause", Run: runPlayPause},
+	{Name: "backend", Args: "[beep|mpv]", Desc: "Show or switch the session playback backend", Run: runBackend},
 	{Name: "mode", Args: playbackModeArgs, Desc: "Show or set playback mode", Run: runMode},
 	{Name: "vol", Args: "<0.0-1.0>", Desc: "Set playback volume", Run: runVolume},
 	{Name: "seek", Args: "<time|+/-offset>", Desc: "Seek within the current track", Run: runSeek},
