@@ -95,6 +95,7 @@ func runRoot(cmd *cobra.Command, args []string) error {
 	}
 	factory, err := startup.BackendFactory(playbackTarget(cmd, cfg))
 	if err != nil {
+		cmd.PrintErrln(err)
 		return err
 	}
 	// Keep the startup decision fixed when settings are saved during playback.

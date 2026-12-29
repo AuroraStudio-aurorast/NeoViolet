@@ -7,7 +7,7 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/startup"
 )
 
-func TestPlaybackOverrides(t *testing.T) {
+func TestMPDPlaybackOverrides(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.MPD.Partition = "saved"
 	before := cfg.MPD
@@ -33,8 +33,10 @@ func TestPlaybackOverrides(t *testing.T) {
 	if _, err := startup.BackendFactory(name, target); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := startup.BackendFactory("other", target); err == nil {
-		t.Fatal("invalid backend accepted")
+	for _, invalid := range []string{"", "other"} {
+		if _, err := startup.BackendFactory(invalid, target); err == nil {
+			t.Fatalf("invalid backend %q accepted", invalid)
+		}
 	}
 	if _, err := startup.BackendFactory("mpd", config.MPDConfig{}); err == nil {
 		t.Fatal("empty target accepted")

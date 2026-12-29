@@ -14,7 +14,7 @@ import (
 // Connecting to MPD is deferred until the first media load.
 func BackendFactory(name string, target config.MPDConfig) (playback.PlayerFactory, error) {
 	switch name {
-	case "", config.PlaybackBackendBeep:
+	case config.PlaybackBackendBeep:
 		return audio.NewBeepPlayer, nil
 	case config.PlaybackBackendMPD:
 		if err := target.Validate(); err != nil {
