@@ -33,7 +33,7 @@ func TestNativePlayback(t *testing.T) {
 	if err := p.OpenContext(t.Context(), path); err != nil {
 		t.Fatal(err)
 	}
-	if p.input != nil && p.input.Extension == ".wav" || p.Path() != path || p.IsPlaying() || p.Duration() < 4*time.Second {
+	if p.input == nil || p.input.File().Name() != path || p.Path() != path || p.IsPlaying() || p.Duration() < 4*time.Second {
 		t.Fatalf("prepare: %q %s", p.Path(), p.Duration())
 	}
 	p.SetVolume(.4)
