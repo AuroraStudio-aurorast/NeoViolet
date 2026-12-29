@@ -320,3 +320,11 @@ type UnsupportedFormatError struct{}
 func (e *UnsupportedFormatError) Error() string {
 	return "unsupported audio format"
 }
+
+// MIMETypes returns the registered wire types in preference order.
+func MIMETypes(ext string) []string {
+	if h := extLookup[strings.ToLower(ext)]; h != nil {
+		return append([]string(nil), h.mimeTypes...)
+	}
+	return nil
+}
