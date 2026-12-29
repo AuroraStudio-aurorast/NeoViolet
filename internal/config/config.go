@@ -164,6 +164,7 @@ type Config struct {
 	SoundfontPath   string               `json:"soundfont_path"`
 	PlaybackBackend string               `json:"playback_backend"`
 	MPVPath         string               `json:"mpv_path"`
+	MPD             MPDConfig            `json:"mpd"`
 	TrackerBackend  string               `json:"tracker_backend"`
 	TrackSwitchMode string               `json:"track_switch_mode"` // on_success | immediate
 	PlaybackMode    string               `json:"playback_mode"`     // order | repeat_one | shuffle
@@ -196,13 +197,13 @@ func (c *Config) Normalize() bool {
 
 	normalizeLyricsPanel(&c.Lyrics.Panel)
 	normalizeAnim(&c.Anim)
-	if c.PlaybackBackend != "mpv" {
-		c.PlaybackBackend = "beep"
-	}
 	switch c.TrackSwitchMode {
 	case TrackSwitchOnSuccess, TrackSwitchImmediate:
 	default:
 		c.TrackSwitchMode = TrackSwitchOnSuccess
+	}
+	if c.PlaybackBackend != "mpv" && c.PlaybackBackend != PlaybackBackendMPD && c.PlaybackBackend != PlaybackBackendBeep {
+		c.PlaybackBackend = PlaybackBackendBeep
 	}
 	if !ValidPlaybackMode(c.PlaybackMode) {
 		c.PlaybackMode = PlaybackOrder
@@ -256,7 +257,8 @@ func (c *Config) Normalize() bool {
 		f.Timeout != orig.Lyrics.Fetch.Timeout ||
 		f.Security != orig.Lyrics.Fetch.Security ||
 		f.InsecureTLS != orig.Lyrics.Fetch.InsecureTLS
-	return c.GUI != orig.GUI || c.DesktopLyrics != orig.DesktopLyrics || volumeChanged || fetchChanged || panelChanged || animChanged || c.PlaybackBackend != orig.PlaybackBackend || c.TrackSwitchMode != orig.TrackSwitchMode || c.PlaybackMode != orig.PlaybackMode
+	return c.GUI != orig.GUI || c.DesktopLyrics != orig.DesktopLyrics || volumeChanged || fetchChanged || panelChanged || animChanged || c.TrackSwitchMode != orig.TrackSwitchMode ||
+		c.PlaybackBackend != orig.PlaybackBackend || c.PlaybackMode != orig.PlaybackMode
 }
 
 // normalizeLyricsPanel clamps the panel settings into their documented ranges.
@@ -321,9 +323,10 @@ func DefaultConfig() Config {
 		SeekStep:        5,
 		TickRate:        30,
 		SoundfontPath:   "",
-		PlaybackBackend: "beep",
 		TrackerBackend:  "auto",
 		TrackSwitchMode: TrackSwitchOnSuccess,
+		PlaybackBackend: PlaybackBackendBeep,
+		MPD:             MPDConfig{Address: DefaultMPDAddress},
 		PlaybackMode:    PlaybackOrder,
 		Lyrics: LyricsConfig{
 			Enabled:        true,

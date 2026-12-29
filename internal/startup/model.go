@@ -113,8 +113,8 @@ func (m *Model) activate(cfg *config.Config) {
 		if name == "" {
 			name = "beep"
 		}
-		factory, warning = m.override.Resolve(name, cfg.MPVPath)
-		if warning != nil {
+		factory, warning = m.override.StartupFactory(name, cfg.MPVPath, cfg.MPD)
+		if warning != nil && name != config.PlaybackBackendMPD {
 			name = "beep"
 			factory, _ = m.override.Resolve(name, cfg.MPVPath)
 		}
@@ -125,7 +125,9 @@ func (m *Model) activate(cfg *config.Config) {
 	})
 	m.host = app.NewHost(engine)
 	m.player = ui.NewModel(m.path, cfg, m.server, m.host, m.seek)
-	if warning != nil {
+	if warning != nil && name == config.PlaybackBackendMPD {
+		m.player.Error.Set(warning.Error(), 180)
+	} else if warning != nil {
 		logger.Warn("Saved playback backend unavailable; using beep", "err", warning)
 		m.player.Error.Set(warning.Error()+"; using beep for this session", 180)
 	}

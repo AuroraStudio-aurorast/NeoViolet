@@ -96,6 +96,9 @@ func (m *Model) saveSettings(quit bool) tea.Cmd {
 // Beep session that has no mpv preference. A backend edit takes priority.
 func backendForSave(cfg config.Config, changed map[string]bool, next string) string {
 	if changed["playback_backend"] {
+		if cfg.PlaybackBackend == config.PlaybackBackendMPD {
+			return ""
+		}
 		return cfg.PlaybackBackend
 	}
 	if changed["mpv_path"] && (cfg.PlaybackBackend == "mpv" || next == "mpv") {
@@ -189,7 +192,11 @@ func (m *Model) finishSettingsSave(msg configSavedMsg) tea.Cmd {
 		m.Info.Visible = false
 		m.Error.Set("Configuration saved but backend unavailable: "+backendErr.Error(), 180)
 	} else {
-		m.Info.SetSuccess(m.settingsSavedNotice(msg.job.changed, revision), max(90, m.Config.Error.Duration))
+		notice := m.settingsSavedNotice(msg.job.changed, revision)
+		if changed := msg.job.changed; (changed["playback_backend"] && cfg.PlaybackBackend == config.PlaybackBackendMPD) || changed["mpd.address"] || changed["mpd.partition"] || changed["mpd.music_dir"] {
+			notice += ". Restart NeoViolet to apply MPD changes"
+		}
+		m.Info.SetSuccess(notice, max(90, m.Config.Error.Duration))
 	}
 	if msg.job.saveDraft {
 		return m.saveSettings(msg.job.quit)

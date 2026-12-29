@@ -74,3 +74,20 @@ func TestMPVPathOutsidePATH(t *testing.T) {
 		})
 	}
 }
+
+func TestMPDSelectionNeverFallsBackToLocalOutput(t *testing.T) {
+	t.Setenv("TERM_PROGRAM", "")
+	for _, address := range []string{config.DefaultMPDAddress, "invalid"} {
+		t.Run(address, func(t *testing.T) {
+			cfg := config.DefaultConfig()
+			cfg.PlaybackBackend = config.PlaybackBackendMPD
+			cfg.MPD.Address = address
+			m := New("", &cfg, false, 0, 0, BackendOverride{})
+			defer m.Close()
+			s := m.host.Driver().Snapshot()
+			if s.NextBackend != "mpd" || s.HasTrack || m.player.Error.Visible != (address == "invalid") {
+				t.Fatalf("backend %q, message %q", s.NextBackend, m.player.Error.Message)
+			}
+		})
+	}
+}

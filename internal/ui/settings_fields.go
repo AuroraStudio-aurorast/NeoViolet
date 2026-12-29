@@ -161,6 +161,13 @@ func parseSetting(f pageSetting, text string) (any, error) {
 		return text, nil
 	}
 	switch f.key {
+	case "mpd.address":
+		return text, (config.MPDConfig{Address: text}).Validate()
+	case "mpd.partition":
+		return text, (config.MPDConfig{Address: config.DefaultMPDAddress, Partition: text}).Validate()
+	case "mpd.music_dir":
+		text = expandTilde(text)
+		return text, (config.MPDConfig{Address: config.DefaultMPDAddress, MusicDir: text}).Validate()
 	case "gui.monospace_font":
 		if text == "" || len(text) > 128 || strings.ContainsAny(text, "\n\r\t\x1b") {
 			return nil, fmt.Errorf("enter a font name (1–128 characters)")

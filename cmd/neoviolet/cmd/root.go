@@ -36,7 +36,6 @@ Open a direct online audio URL with:
 }
 
 var (
-	flagBackend   string
 	flagMPVPath   string
 	flagVolume    int  // --vol: initial volume percentage (0–100)
 	flagSeek      int  // --seek: seek to position in seconds
@@ -46,11 +45,24 @@ var (
 func init() {
 	rootCmd.CompletionOptions.DisableDefaultCmd = true
 	rootCmd.SetVersionTemplate("NeoViolet version {{.Version}}\n")
-	rootCmd.Flags().StringVar(&flagBackend, "backend", "", "override saved playback backend for this session (beep or mpv)")
+	rootCmd.Flags().String("backend", "", "override saved playback backend for this session (beep, mpv or mpd)")
 	rootCmd.Flags().StringVar(&flagMPVPath, "mpv-path", "", "absolute mpv executable path for this session (overrides NEOVIOLET_MPV and mpv_path)")
+	rootCmd.Flags().String("mpd-address", "", "dedicated MPD host:port or Unix socket (password via NEOVIOLET_MPD_PASSWORD)")
+	rootCmd.Flags().String("mpd-partition", "", "existing MPD partition with an empty queue")
+	rootCmd.Flags().String("mpd-music-dir", "", "absolute local path corresponding to the MPD music directory")
 	rootCmd.Flags().IntVar(&flagVolume, "vol", 0, "initial volume (0-100, 0=default)")
 	rootCmd.Flags().IntVar(&flagSeek, "seek", 0, "seek to position in seconds at start")
 	rootCmd.Flags().BoolVar(&flagXDGConfig, "xdg-config", false, "store config at XDG standard path (~/.config/neoviolet/config.json)")
+}
+
+func playbackTarget(cmd *cobra.Command, cfg *config.Config) (string, config.MPDConfig) {
+	name, target := cfg.PlaybackBackend, cfg.MPD
+	for key, dest := range map[string]*string{"backend": &name, "mpd-address": &target.Address, "mpd-partition": &target.Partition, "mpd-music-dir": &target.MusicDir} {
+		if flag := cmd.Flags().Lookup(key); flag != nil && flag.Changed {
+			*dest = flag.Value.String()
+		}
+	}
+	return name, target
 }
 
 func mpvOverride(explicit bool, path string) string {
@@ -92,13 +104,14 @@ func runRoot(cmd *cobra.Command, args []string) error {
 	}
 	// Resolve after loading config so --backend mpv honors a saved executable.
 	override := startup.BackendOverride{MPVPath: mpvOverride(cmd.Flags().Changed("mpv-path"), flagMPVPath)}
-	if cmd.Flags().Changed("backend") {
-		factory, err := override.Resolve(flagBackend, cfg.MPVPath)
+	name, target := playbackTarget(cmd, cfg)
+	if cmd.Flags().Changed("backend") || name == config.PlaybackBackendMPD {
+		factory, err := override.StartupFactory(name, cfg.MPVPath, target)
 		if err != nil {
 			cmd.PrintErrln(err)
 			return err
 		}
-		override.Name, override.Factory = flagBackend, factory
+		override.Name, override.Factory = name, factory
 	}
 	// Keep the startup decision fixed when settings are saved during playback.
 	mediaCtlEnabled := cfg.MediaCtl.Enabled
