@@ -3,6 +3,7 @@ package mpv
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/pcm"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
 func TestNativeBufferedInput(t *testing.T) {
@@ -42,8 +46,8 @@ func TestNativeBufferedInput(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if p.delivery != nil || p.Path() != want {
-				t.Fatalf("expected native playback of %q, got %q with WAV=%t", want, p.Path(), p.delivery != nil)
+			if p.input == nil || p.input.Extension == ".wav" || p.Path() != want {
+				t.Fatalf("expected native playback of %q, got %q with WAV=%t", want, p.Path(), p.input != nil && p.input.Extension == ".wav")
 			}
 			raw, err := p.session.command(t.Context(), "get_property", "path")
 			if err != nil {
@@ -105,7 +109,7 @@ func TestRemoteFormatFallbackUsesOneDownload(t *testing.T) {
 	if err := p.OpenContext(t.Context(), server.URL+"/audio?token=secret"); err != nil {
 		t.Fatal(err)
 	}
-	if p.delivery == nil || p.Duration() != 5*time.Second || requests.Load() != 1 || strings.Contains(p.Path(), "secret") {
+	if p.input == nil || p.input.Extension != ".wav" || p.Duration() != 5*time.Second || requests.Load() != 1 || strings.Contains(p.Path(), "secret") {
 		t.Fatal("fallback lost the original download or identity")
 	}
 }
@@ -140,7 +144,7 @@ func TestBufferedFallbackPreservesMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	cancel() // the load worker's context ends before the controller starts playback
-	if p.delivery == nil || p.Path() != "stdin" || p.Title() != "Test Song" || p.Artist() != "Test Artist" || p.Album() != "Test Album" {
+	if p.input == nil || p.input.Extension != ".wav" || p.Path() != "stdin" || p.Title() != "Test Song" || p.Artist() != "Test Artist" || p.Album() != "Test Album" {
 		t.Fatalf("fallback metadata: %q %q %q %q", p.Path(), p.Title(), p.Artist(), p.Album())
 	}
 	if err := p.Play(); err != nil {
@@ -156,20 +160,42 @@ func TestExplicitTrackerRenderer(t *testing.T) {
 	if err := p.OpenContext(t.Context(), path); err != nil {
 		t.Fatal(err)
 	}
-	if p.delivery == nil || p.Path() != path || p.Duration() <= 0 {
+	if p.input == nil || p.input.Extension != ".wav" || p.Path() != path || p.Duration() <= 0 {
 		t.Fatal("explicit tracker preference did not reach the PCM renderer")
 	}
 }
 
-func TestNativeFirstUnlessSynthesisConfigured(t *testing.T) {
-	p := &player{}
-	p.options.TrackerBackend = "auto"
-	if p.useLocalSynth(".mid") || p.useLocalSynth(".mod") {
-		t.Fatal("default should let mpv try native playback")
+// Losing the executable after rendering must leave the cache available for
+// one recovery attempt without decoding the original module a second time.
+func TestTransferRenderedInputAfterLaunchFailure(t *testing.T) {
+	if !supported {
+		t.Skip("no external player support")
 	}
-	p.options.SoundfontPath = "custom.sf2"
-	p.options.TrackerBackend = "openmpt"
-	if !p.useLocalSynth(".mid") || !p.useLocalSynth(".midi") || !p.useLocalSynth(".mod") || p.useLocalSynth(".wav") || p.useLocalSynth(".unknown") {
-		t.Fatal("unexpected synthesis routing")
+	p := &player{executable: filepath.Join(t.TempDir(), executableName)}
+	p.options.TrackerBackend = "gotracker"
+	path := "../../audio/synth/testdata/minimal.mod"
+	if err := p.OpenContext(t.Context(), path); !errors.Is(err, playback.ErrBackendUnavailable) {
+		t.Fatalf("launch: %v", err)
+	}
+	input := p.DetachInput()
+	if input == nil || input.File() == nil {
+		t.Fatal("lost rendered file")
+	}
+	t.Cleanup(func() { _ = input.Close() })
+	tmp := input.File().Name()
+	if input.Path != path || p.DetachInput() != nil || p.Close() != nil {
+		t.Fatal("ownership was not transferred once")
+	}
+	r, err := pcm.OpenSource(t.Context(), input, pcm.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var frames [256][2]float64
+	n, err := r.ReadFrames(t.Context(), frames[:])
+	if closeErr := r.Close(); err != nil || closeErr != nil || n == 0 {
+		t.Fatal(n, err, closeErr)
+	}
+	if _, err = os.Stat(tmp); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("recovered file leaked")
 	}
 }

@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/format"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/pcm"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/render"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/media/metadata"
@@ -105,49 +107,37 @@ func Prepare(ctx context.Context, src playback.Source, opts playback.Options, ad
 		return nil, err
 	}
 
-	ext := extension(input, src.Data)
-	t.Title = input.Title
-	if !input.Remote {
-		tags := metadata.ReadFrom(input.Reader())
-		if tags.Title != "" {
-			t.Title = tags.Title
-		}
-		t.Artist, t.Album, t.Cover = tags.Artist, tags.Album, tags.Artwork
-	}
+	ext := format.DetectSource(input)
+	tags := metadata.ForSource(input)
+	t.Title, t.Artist, t.Album, t.Cover = tags.Title, tags.Artist, tags.Album, tags.Artwork
 	if err := ctx.Err(); err != nil {
 		_ = input.Close()
 		return nil, err
 	}
-	if ext == ".mid" || ext == ".midi" || (opts.TrackerBackend != "" && opts.TrackerBackend != "auto" && format.IsSyntheticFormat(ext)) {
-		_ = input.Close()
-		if !local {
+	if ext == ".mid" || ext == ".midi" || render.ExplicitSynthesis(ext, pcm.Options(opts)) {
+		if !local || input.Remote {
+			_ = input.Close()
+			if input.Remote {
+				return nil, errors.New("remote synthesis is unsupported")
+			}
 			return nil, errors.New("local synthesis requires a loopback MPD address or Unix socket")
 		}
-		if input.Remote {
-			return nil, errors.New("remote synthesis is unsupported")
+		wav, err := render.WAV(ctx, input, pcm.Options(opts), media.MaxBytes)
+		if err != nil {
+			return nil, err
 		}
-		return t.render(ctx, src, opts)
-	}
-	if t.URI != "" {
+		input, ext = wav, wav.Extension
+	} else if t.URI != "" {
 		_ = input.Close()
 		return t, nil
 	}
-	return t.serve(ctx, input.File(), src.Data, ext, input.Close)
-}
-
-func extension(input *media.Source, data []byte) string {
-	d := format.NewDecoder()
-	var ext string
-	if data != nil {
-		ext, _ = d.DetectFormatFromBytes(data)
-	} else {
-		ext, _ = d.DetectFormatByMagic(input.File())
+	if !format.IsCandidate(ext) {
+		ext = format.MIMETypeToExt(input.MIME)
 	}
-	if ext != "" {
-		return ext
+	stream, err := media.ServeLoopback(ctx, input, ext)
+	if err != nil {
+		return nil, err
 	}
-	if format.IsCandidate(input.Extension) {
-		return input.Extension
-	}
-	return format.MIMETypeToExt(input.MIME)
+	t.URI, t.close = stream.URL, stream.Close
+	return t, nil
 }

@@ -13,7 +13,7 @@ import (
 func TestArchitectureDependencies(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), "go", "list", "-json=ImportPath,Imports,Deps",
 		"./internal/backend/catalog", "./internal/backend/mpv/...", "./internal/backend/mpd/...", "./internal/app/...", "./internal/config/...", "./internal/library/...", "./internal/playlist/...",
-		"./internal/media/...", "./internal/audio/pcm/...", "./internal/audio/internal/source/...", "./internal/playback/...", "./internal/lyrics/...", "./internal/ipc/...", "./internal/ui/...")
+		"./internal/media/...", "./internal/audio/pcm/...", "./internal/audio/render/...", "./internal/audio/internal/source/...", "./internal/playback/...", "./internal/lyrics/...", "./internal/ipc/...", "./internal/ui/...")
 	cmd.Dir = "../.."
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

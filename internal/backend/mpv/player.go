@@ -12,6 +12,7 @@ import (
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/format"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/pcm"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/render"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/media/metadata"
@@ -45,7 +46,6 @@ type player struct {
 	path       string
 	tags       metadata.Info
 	input      *media.Source
-	delivery   *renderedWAV
 	session    *session
 }
 
@@ -80,7 +80,6 @@ func (p *player) OpenContext(ctx context.Context, path string) error {
 			_ = input.Close()
 			return fmt.Errorf("remote playback of %s format is not supported", ext)
 		}
-		p.tags.Title = input.Title
 	}
 	return p.open(ctx, input, input.Remote)
 }
@@ -104,12 +103,7 @@ func (p *player) OpenReaderContext(ctx context.Context, name string, data []byte
 // nested protocols for downloaded and piped media.
 func (p *player) open(ctx context.Context, input *media.Source, buffered bool) error {
 	p.path = input.Path
-	if !input.Remote {
-		p.tags = metadata.ReadFrom(input.Reader())
-		if p.tags.Title == "" {
-			p.tags.Title = input.Title
-		}
-	}
+	p.tags = metadata.ForSource(input)
 	path, err := filepath.Abs(input.File().Name())
 	if err != nil {
 		_ = input.Close()
@@ -117,7 +111,7 @@ func (p *player) open(ctx context.Context, input *media.Source, buffered bool) e
 	}
 	// A native decoder cannot apply NeoViolet's SoundFont or tracker
 	// selection. Keep the default native-first path for all other sources.
-	if !input.Remote && p.useLocalSynth(format.DetectSource(input)) {
+	if !input.Remote && render.ExplicitSynthesis(format.DetectSource(input), p.options) {
 		return p.render(ctx, input)
 	}
 	args := p.args
@@ -140,45 +134,24 @@ func (p *player) open(ctx context.Context, input *media.Source, buffered bool) e
 	return p.render(ctx, input)
 }
 
-func (p *player) useLocalSynth(ext string) bool {
-	if ext == ".mid" || ext == ".midi" {
-		return p.options.SoundfontPath != ""
-	}
-	return p.options.TrackerBackend != "" && p.options.TrackerBackend != "auto" && format.IsSyntheticFormat(ext)
-}
-
 func (p *player) render(ctx context.Context, input *media.Source) error {
-	// Keep the original source's remote limits and reuse the download.
-	r, err := pcm.OpenSource(ctx, input, p.options)
+	wav, err := render.WAV(ctx, input, p.options, 0)
 	if err != nil {
 		return fmt.Errorf("mpv compatibility decode: %w", err)
 	}
-	d, err := prepareWAV(ctx, r)
-	_ = r.Close()
-	if err != nil {
+	wav.Title = p.tags.Title
+	p.session, err = start(ctx, p.executable, p.args, wav.File().Name())
+	if err != nil && !errors.Is(err, playback.ErrBackendUnavailable) {
+		_ = wav.Close()
 		return err
 	}
-	d.Source.Path, d.Title, d.Remote = p.path, p.tags.Title, input.Remote
-	p.session, err = start(ctx, p.executable, p.args, d.Path())
-	if errors.Is(err, playback.ErrBackendUnavailable) {
-		p.delivery = d
-		return err
-	}
-	if err != nil {
-		_ = d.Close()
-		return err
-	}
-	p.delivery = d
-	return nil
+	p.input = wav
+	return err
 }
 
 // DetachInput transfers the acquired audio after a process failure. The
 // replacement can reuse a signed download, stdin or a fully rendered WAV.
 func (p *player) DetachInput() *media.Source {
-	if d := p.delivery; d != nil {
-		p.delivery = nil
-		return d.Source
-	}
 	input := p.input
 	p.input = nil
 	return input
@@ -190,9 +163,6 @@ func (p *player) Close() error {
 	}
 	if p.input != nil {
 		return p.input.Close()
-	}
-	if p.delivery != nil {
-		return p.delivery.Close()
 	}
 	return nil
 }

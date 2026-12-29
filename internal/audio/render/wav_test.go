@@ -1,4 +1,4 @@
-package mpv
+package render
 
 import (
 	"context"
@@ -6,9 +6,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/pcm"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
 )
 
 func wavInput(t *testing.T) *pcm.Reader {
@@ -22,12 +24,12 @@ func wavInput(t *testing.T) *pcm.Reader {
 }
 
 func TestPrepareWAV(t *testing.T) {
-	w, err := prepareWAV(t.Context(), wavInput(t))
+	w, err := prepareWAV(t.Context(), wavInput(t), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = w.Close() })
-	path := w.Path()
+	path := w.File().Name()
 	// #nosec G304 -- private file just created by prepareWAV.
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -84,21 +86,59 @@ func TestPrepareWAVFailureCleanup(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if w, err := prepareWAV(ctx, r); w != nil || !errors.Is(err, context.Canceled) {
+	if w, err := prepareWAV(ctx, r, 0); w != nil || !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled render: %v, %v", w, err)
 	}
 	partial, stop := context.WithCancel(t.Context())
 	defer stop()
-	if w, err := prepareWAV(cancelPartialWAV{partial, dir, stop}, r); w != nil || !errors.Is(err, context.Canceled) {
+	if w, err := prepareWAV(cancelPartialWAV{partial, dir, stop}, r, 0); w != nil || !errors.Is(err, context.Canceled) {
 		t.Fatalf("partially rendered WAV: %v, %v", w, err)
 	}
 	if err := r.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if w, err := prepareWAV(t.Context(), r); w != nil || !errors.Is(err, os.ErrClosed) {
+	if w, err := prepareWAV(t.Context(), r, 0); w != nil || !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("closed reader: %v, %v", w, err)
 	}
 	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
 		t.Fatalf("partial files: %v, %v", entries, err)
+	}
+}
+
+func TestWAVLimitAndOwnership(t *testing.T) {
+	tmp := t.TempDir()
+	for _, key := range []string{"TMPDIR", "TEMP", "TMP"} {
+		t.Setenv(key, tmp)
+	}
+	const bytes = 44 + 240000*4
+	for _, limit := range []int64{43, bytes - 1, bytes} {
+		src, err := media.Open(t.Context(), "../../../testdata/test_opus.opus")
+		if err != nil {
+			t.Fatal(err)
+		}
+		src.Title, src.Remote = "title", true
+		path := src.Path
+		wav, err := WAV(t.Context(), src, pcm.Options{}, limit)
+		if src.File() != nil {
+			t.Fatal("source not released")
+		}
+		if limit < bytes {
+			if err == nil || wav != nil || !strings.Contains(err.Error(), "limit") {
+				t.Fatalf("limit %d: %v", limit, err)
+			}
+		} else {
+			if err != nil {
+				t.Fatal(err)
+			}
+			if wav.Path != path || wav.Title != "title" || !wav.Remote || wav.Extension != ".wav" {
+				t.Fatalf("lost identity: %+v", wav)
+			}
+			if err = wav.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if entries, err := os.ReadDir(tmp); err != nil || len(entries) > 0 {
+			t.Fatalf("leaked cache: %v %v", entries, err)
+		}
 	}
 }
