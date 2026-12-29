@@ -84,7 +84,7 @@ func describe(ctx context.Context, location string) (*renderer, error) {
 		return nil, err
 	}
 	r := &renderer{Device: catalog.Device{Location: location}, peer: netip.MustParseAddr(u.Hostname()), client: &http.Client{
-		Transport:     &http.Transport{DisableCompression: true, MaxResponseHeaderBytes: 64 << 10, IdleConnTimeout: 15 * time.Second},
+		Transport:     &http.Transport{DisableCompression: true, MaxResponseHeaderBytes: 64 << 10, DisableKeepAlives: true},
 		Timeout:       3 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}

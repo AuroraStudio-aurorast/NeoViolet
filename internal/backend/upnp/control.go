@@ -57,7 +57,11 @@ func (p *player) Play() error {
 			return errOwnership
 		}
 	} else if state != "NO_MEDIA_PRESENT" {
-		if err = old.owned(ctx); err != nil {
+		if state == "STOPPED" && old.read().ended {
+			if _, err = old.released(ctx); err != nil {
+				return err
+			}
+		} else if err = old.owned(ctx); err != nil {
 			return err
 		}
 		if state != "STOPPED" {
@@ -86,13 +90,38 @@ func (p *player) Play() error {
 	return nil
 }
 
+// Some renderers release their URI at EOF while remaining STOPPED.
+// Do not claim a different URI merely because our last track ended.
+func (p *player) released(ctx context.Context) (bool, error) {
+	fields, err := p.remote.call(ctx, p.remote.transport, "GetMediaInfo")
+	if err != nil {
+		return false, err
+	}
+	if fields["CurrentURI"] == "" {
+		return true, nil
+	}
+	if fields["CurrentURI"] != p.track.stream.URL {
+		return false, errOwnership
+	}
+	return false, nil
+}
+
 func (p *player) ensureCurrent(ctx context.Context) error {
 	state, err := p.remote.state(ctx)
 	if err != nil {
 		return err
 	}
-	if state == "NO_MEDIA_PRESENT" && p.owner.active == p {
-		return p.setURI(ctx)
+	if p.owner.active != p {
+		return errOwnership
+	}
+	if state == "NO_MEDIA_PRESENT" || state == "STOPPED" && p.read().ended {
+		free, err := p.released(ctx)
+		if err != nil || !free {
+			return err
+		}
+		if err = p.setURI(ctx); err != nil {
+			return err
+		}
 	}
 	return p.owned(ctx)
 }
@@ -129,11 +158,11 @@ func (p *player) resume(ctx context.Context) error {
 func (p *player) rollback(old *player) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	fields, err := p.remote.position(ctx)
+	fields, err := p.remote.call(ctx, p.remote.transport, "GetMediaInfo")
 	if err != nil {
 		return err
 	}
-	uri := fields["TrackURI"]
+	uri := fields["CurrentURI"]
 	if uri == p.track.stream.URL {
 		if err = p.remote.command(ctx, "Stop"); err != nil {
 			return err
@@ -146,6 +175,9 @@ func (p *player) rollback(old *player) error {
 	}
 	if uri != old.track.stream.URL {
 		if err = old.setURI(ctx); err != nil {
+			return err
+		}
+		if err = old.verifyURI(ctx); err != nil {
 			return err
 		}
 	}

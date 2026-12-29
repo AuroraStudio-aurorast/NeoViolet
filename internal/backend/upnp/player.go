@@ -129,7 +129,10 @@ func (p *player) watch(ctx context.Context) {
 				return
 			}
 			if st := p.read(); !st.ended {
-				if err := p.observe(ctx); err != nil && ctx.Err() == nil {
+				poll, cancel := context.WithTimeout(ctx, 3*time.Second)
+				err := p.observe(poll)
+				cancel()
+				if err != nil && ctx.Err() == nil {
 					p.fail(err)
 				}
 			}

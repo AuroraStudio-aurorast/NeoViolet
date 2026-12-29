@@ -51,8 +51,14 @@ func (d *simulator) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		reply = "<Sink>http-get:*:audio/wav:*</Sink>"
 	case "GetTransportInfo":
 		reply = "<CurrentTransportState>" + d.state + "</CurrentTransportState><CurrentTransportStatus>OK</CurrentTransportStatus>"
+	case "GetMediaInfo":
+		reply = "<CurrentURI>" + d.uri + "</CurrentURI>"
 	case "GetPositionInfo":
-		reply = "<TrackURI>" + d.uri + "</TrackURI><TrackDuration>0:00:03</TrackDuration><RelTime>" + d.elapsed + "</RelTime>"
+		uri := d.uri
+		if d.state == "STOPPED" {
+			uri = "previous-track"
+		}
+		reply = "<TrackURI>" + uri + "</TrackURI><TrackDuration>0:00:03</TrackDuration><RelTime>" + d.elapsed + "</RelTime>"
 	case "SetAVTransportURI":
 		if a.URI == "" || !strings.Contains(a.Meta, a.URI) {
 			http.Error(w, "metadata", 400)
@@ -144,7 +150,7 @@ func TestSession(t *testing.T) {
 	}
 	d.Lock()
 	uri, state, vol := d.uri, d.state, d.volume
-	d.state, d.elapsed = "STOPPED", "00:00:03"
+	d.state, d.elapsed, d.uri = "STOPPED", "00:00:03", ""
 	d.Unlock()
 	if uri == original || state != "PLAYING" || vol != "20" {
 		t.Fatal("stale close or repeated attenuation", state, vol)

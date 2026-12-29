@@ -52,12 +52,12 @@ func (r *renderer) state(ctx context.Context) (string, error) {
 	}
 }
 
-func (r *renderer) position(ctx context.Context) (map[string]string, error) {
+func (r *renderer) position(ctx context.Context, stopped bool) (map[string]string, error) {
 	fields, err := r.call(ctx, r.transport, "GetPositionInfo")
 	if err != nil {
 		return nil, err
 	}
-	if fields["TrackURI"] == "" || fields["TrackURI"] == "NOT_IMPLEMENTED" {
+	if stopped || fields["TrackURI"] == "" || fields["TrackURI"] == "NOT_IMPLEMENTED" {
 		media, err := r.call(ctx, r.transport, "GetMediaInfo")
 		if err != nil {
 			return nil, err
@@ -74,12 +74,14 @@ func (p *player) owned(ctx context.Context) error {
 	return p.verifyURI(ctx)
 }
 
+// A stopped renderer can report the previous TrackURI until Play, even after
+// SetAVTransportURI succeeds. CurrentURI identifies the selected resource.
 func (p *player) verifyURI(ctx context.Context) error {
-	fields, err := p.remote.position(ctx)
+	fields, err := p.remote.call(ctx, p.remote.transport, "GetMediaInfo")
 	if err != nil {
 		return err
 	}
-	if fields["TrackURI"] != p.track.stream.URL {
+	if fields["CurrentURI"] != p.track.stream.URL {
 		return errOwnership
 	}
 	return nil
@@ -96,12 +98,24 @@ func (p *player) observe(ctx context.Context) error {
 	previous := p.read()
 	st := snapshot{duration: previous.duration, position: previous.elapsed(), at: time.Now()}
 	if state != "NO_MEDIA_PRESENT" {
-		fields, err := p.remote.position(ctx)
+		fields, err := p.remote.position(ctx, state == "STOPPED")
 		if err != nil {
 			return err
 		}
-		if fields["TrackURI"] != p.track.stream.URL {
-			return errOwnership
+		if uri := fields["TrackURI"]; uri != p.track.stream.URL {
+			if uri != "" {
+				return errOwnership
+			}
+			// An EOS can occur between GetTransportInfo and GetPositionInfo.
+			if state != "STOPPED" {
+				state, err = p.remote.state(ctx)
+				if err != nil {
+					return err
+				}
+				if state != "STOPPED" && state != "NO_MEDIA_PRESENT" {
+					return errOwnership
+				}
+			}
 		}
 		if d, ok := parseTime(fields["TrackDuration"]); ok && d > 0 {
 			st.duration = d
