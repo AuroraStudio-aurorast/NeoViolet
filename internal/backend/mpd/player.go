@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/mpd/delivery"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/mpd/wire"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
@@ -94,7 +95,7 @@ func (p *player) open(ctx context.Context, src playback.Source) error {
 			return fmt.Errorf("MPD command unavailable: %s", cmd)
 		}
 	}
-	p.path = src.Path
+	p.path = audiourl.Redact(src.Path)
 	p.track, err = delivery.Prepare(ctx, src, p.opts, cfg.Address, cfg.MusicDir)
 	return err
 }
@@ -105,7 +106,12 @@ func (p *player) Artist() string          { return p.track.Artist }
 func (p *player) Album() string           { return p.track.Album }
 func (p *player) CoverImage() image.Image { return p.track.Cover }
 
-func (p *player) read() snapshot             { p.mu.RLock(); defer p.mu.RUnlock(); return p.state }
+func (p *player) read() snapshot {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.state
+}
+
 func (p *player) IsPlaying() bool            { return p.read().playing }
 func (p *player) Duration() time.Duration    { return p.read().duration }
 func (p *player) PlaybackEnd() (bool, error) { st := p.read(); return st.ended, st.err }

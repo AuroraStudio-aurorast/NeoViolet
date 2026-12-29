@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -47,7 +48,7 @@ func (p *player) start() (err error) {
 	}
 	// Unix socket clients may pass absolute paths which MPD canonicalizes.
 	p.uri = entry["file"]
-	if entry["Id"] != p.id || p.uri == "" || (p.track.URI[0] != '/' && p.uri != p.track.URI) {
+	if entry["Id"] != p.id || p.uri == "" || (!strings.HasPrefix(p.track.URI, "/") && p.uri != p.track.URI) {
 		return errBusy
 	}
 	started := false
