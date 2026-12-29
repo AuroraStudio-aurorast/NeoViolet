@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/format"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/pcm"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/render"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/media/metadata"
@@ -119,14 +121,18 @@ func Prepare(ctx context.Context, src playback.Source, opts playback.Options, ad
 		return nil, err
 	}
 	if ext == ".mid" || ext == ".midi" || (opts.TrackerBackend != "" && opts.TrackerBackend != "auto" && format.IsSyntheticFormat(ext)) {
-		_ = input.Close()
-		if !local {
+		if !local || input.Remote {
+			_ = input.Close()
+			if input.Remote {
+				return nil, errors.New("remote synthesis is unsupported")
+			}
 			return nil, errors.New("local synthesis requires a loopback MPD address or Unix socket")
 		}
-		if input.Remote {
-			return nil, errors.New("remote synthesis is unsupported")
+		wav, err := render.WAV(ctx, input, pcm.Options(opts), media.MaxBytes)
+		if err != nil {
+			return nil, err
 		}
-		return t.render(ctx, src, opts)
+		return t.serve(ctx, wav.File(), nil, wav.Extension, wav.Close)
 	}
 	if t.URI != "" {
 		_ = input.Close()

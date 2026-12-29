@@ -42,8 +42,8 @@ func TestNativeBufferedInput(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if p.delivery != nil || p.Path() != want {
-				t.Fatalf("expected native playback of %q, got %q with WAV=%t", want, p.Path(), p.delivery != nil)
+			if p.input != nil && p.input.Extension == ".wav" || p.Path() != want {
+				t.Fatalf("expected native playback of %q, got %q with WAV=%t", want, p.Path(), p.input != nil && p.input.Extension == ".wav")
 			}
 			raw, err := p.session.command(t.Context(), "get_property", "path")
 			if err != nil {
@@ -105,7 +105,7 @@ func TestRemoteFormatFallbackUsesOneDownload(t *testing.T) {
 	if err := p.OpenContext(t.Context(), server.URL+"/audio?token=secret"); err != nil {
 		t.Fatal(err)
 	}
-	if p.delivery == nil || p.Duration() != 5*time.Second || requests.Load() != 1 || strings.Contains(p.Path(), "secret") {
+	if p.input == nil || p.input.Extension != ".wav" || p.Duration() != 5*time.Second || requests.Load() != 1 || strings.Contains(p.Path(), "secret") {
 		t.Fatal("fallback lost the original download or identity")
 	}
 }
@@ -140,7 +140,7 @@ func TestBufferedFallbackPreservesMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	cancel() // the load worker's context ends before the controller starts playback
-	if p.delivery == nil || p.Path() != "stdin" || p.Title() != "Test Song" || p.Artist() != "Test Artist" || p.Album() != "Test Album" {
+	if p.input == nil || p.input.Extension != ".wav" || p.Path() != "stdin" || p.Title() != "Test Song" || p.Artist() != "Test Artist" || p.Album() != "Test Album" {
 		t.Fatalf("fallback metadata: %q %q %q %q", p.Path(), p.Title(), p.Artist(), p.Album())
 	}
 	if err := p.Play(); err != nil {
@@ -156,7 +156,7 @@ func TestExplicitTrackerRenderer(t *testing.T) {
 	if err := p.OpenContext(t.Context(), path); err != nil {
 		t.Fatal(err)
 	}
-	if p.delivery == nil || p.Path() != path || p.Duration() <= 0 {
+	if p.input == nil || p.input.Extension != ".wav" || p.Path() != path || p.Duration() <= 0 {
 		t.Fatal("explicit tracker preference did not reach the PCM renderer")
 	}
 }

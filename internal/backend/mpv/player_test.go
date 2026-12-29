@@ -33,7 +33,7 @@ func TestNativePlayback(t *testing.T) {
 	if err := p.OpenContext(t.Context(), path); err != nil {
 		t.Fatal(err)
 	}
-	if p.delivery != nil || p.Path() != path || p.IsPlaying() || p.Duration() < 4*time.Second {
+	if p.input != nil && p.input.Extension == ".wav" || p.Path() != path || p.IsPlaying() || p.Duration() < 4*time.Second {
 		t.Fatalf("prepare: %q %s", p.Path(), p.Duration())
 	}
 	p.SetVolume(.4)
@@ -95,10 +95,10 @@ func TestMIDIFallback(t *testing.T) {
 	if err := p.OpenContext(t.Context(), path); err != nil {
 		t.Fatal(err)
 	}
-	if p.Path() != path || p.delivery == nil || p.Duration() != 3*time.Second {
+	if p.Path() != path || p.input == nil || p.input.Extension != ".wav" || p.Duration() != 3*time.Second {
 		t.Fatalf("MIDI fallback: %q %v", p.Path(), p.Duration())
 	}
-	tmp := p.delivery.Path()
+	tmp := p.input.File().Name()
 	if err := p.Play(); err != nil {
 		t.Fatal(err)
 	}

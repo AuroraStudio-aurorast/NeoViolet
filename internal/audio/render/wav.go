@@ -1,4 +1,5 @@
-package mpv
+// Package render produces private, seekable audio for external playback.
+package render
 
 import (
 	"context"
@@ -13,12 +14,25 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
 )
 
-type renderedWAV struct{ *media.Source }
+// WAV consumes the acquired input even on failure. The result retains the
+// display identity and remote origin, and owns only its private PCM file.
+// A positive byte limit includes the header. Zero uses the RIFF limit.
+func WAV(ctx context.Context, input *media.Source, opts pcm.Options, limit int64) (*media.Source, error) {
+	reader, err := pcm.OpenSource(ctx, input, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = reader.Close() }()
+	output, err := prepareWAV(ctx, reader, limit)
+	if err != nil {
+		return nil, err
+	}
+	output.Path, output.Title, output.Remote = input.Path, input.Title, input.Remote
+	output.Extension, output.MIME = ".wav", "audio/wav"
+	return output, nil
+}
 
-func (w *renderedWAV) Path() string { return w.File().Name() }
-
-// prepareWAV leaves r with the caller. Close the result after mpv releases it.
-func prepareWAV(ctx context.Context, r *pcm.Reader) (*renderedWAV, error) {
+func prepareWAV(ctx context.Context, r *pcm.Reader, limit int64) (*media.Source, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -26,15 +40,18 @@ func prepareWAV(ctx context.Context, r *pcm.Reader) (*renderedWAV, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = errors.Join(writeWAV(ctx, input.File(), r), ctx.Err()); err != nil {
+	if err = errors.Join(writeWAV(ctx, input.File(), r, limit), ctx.Err()); err != nil {
 		return nil, errors.Join(err, input.Close())
 	}
-	return &renderedWAV{input}, nil
+	return input, nil
 }
 
-func writeWAV(ctx context.Context, f *os.File, r *pcm.Reader) error {
+func writeWAV(ctx context.Context, f *os.File, r *pcm.Reader, limit int64) error {
 	const frameBytes = 4 // stereo PCM16
 	var h [44]byte
+	if limit != 0 && limit < int64(len(h)) {
+		return fmt.Errorf("rendered WAV exceeds %d byte limit", limit)
+	}
 	const riffOverhead = uint32(len(h) - 8)
 	rate := r.SampleRate()
 	if rate <= 0 || rate > math.MaxUint32/frameBytes {
@@ -57,6 +74,9 @@ func writeWAV(ctx context.Context, f *os.File, r *pcm.Reader) error {
 		}
 		if n <= 0 || n > len(frames) {
 			return fmt.Errorf("invalid PCM frame count %d", n)
+		}
+		if limit != 0 && int64(len(h))+int64(size)+int64(n)*frameBytes > limit {
+			return fmt.Errorf("rendered WAV exceeds %d byte limit", limit)
 		}
 		if uint32(n)*frameBytes > math.MaxUint32-riffOverhead-size {
 			return errors.New("audio exceeds RIFF WAV size limit")

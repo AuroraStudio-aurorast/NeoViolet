@@ -12,6 +12,7 @@ import (
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/format"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/pcm"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/render"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audiourl"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/media/metadata"
@@ -45,7 +46,6 @@ type player struct {
 	path       string
 	tags       metadata.Info
 	input      *media.Source
-	delivery   *renderedWAV
 	session    *session
 }
 
@@ -148,37 +148,23 @@ func (p *player) useLocalSynth(ext string) bool {
 }
 
 func (p *player) render(ctx context.Context, input *media.Source) error {
-	// Keep the original source's remote limits and reuse the download.
-	r, err := pcm.OpenSource(ctx, input, p.options)
+	wav, err := render.WAV(ctx, input, p.options, 0)
 	if err != nil {
 		return fmt.Errorf("mpv compatibility decode: %w", err)
 	}
-	d, err := prepareWAV(ctx, r)
-	_ = r.Close()
-	if err != nil {
+	wav.Title = p.tags.Title
+	p.session, err = start(ctx, p.executable, p.args, wav.File().Name())
+	if err != nil && !errors.Is(err, playback.ErrBackendUnavailable) {
+		_ = wav.Close()
 		return err
 	}
-	d.Source.Path, d.Title, d.Remote = p.path, p.tags.Title, input.Remote
-	p.session, err = start(ctx, p.executable, p.args, d.Path())
-	if errors.Is(err, playback.ErrBackendUnavailable) {
-		p.delivery = d
-		return err
-	}
-	if err != nil {
-		_ = d.Close()
-		return err
-	}
-	p.delivery = d
-	return nil
+	p.input = wav
+	return err
 }
 
 // DetachInput transfers the acquired audio after a process failure. The
 // replacement can reuse a signed download, stdin or a fully rendered WAV.
 func (p *player) DetachInput() *media.Source {
-	if d := p.delivery; d != nil {
-		p.delivery = nil
-		return d.Source
-	}
 	input := p.input
 	p.input = nil
 	return input
@@ -190,9 +176,6 @@ func (p *player) Close() error {
 	}
 	if p.input != nil {
 		return p.input.Close()
-	}
-	if p.delivery != nil {
-		return p.delivery.Close()
 	}
 	return nil
 }
