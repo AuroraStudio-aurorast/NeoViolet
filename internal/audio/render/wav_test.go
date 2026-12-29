@@ -9,9 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
-
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/pcm"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
 )
 
 func wavInput(t *testing.T) *pcm.Reader {

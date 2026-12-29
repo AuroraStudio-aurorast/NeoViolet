@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/media"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/media/metadata/apetag"
 	"github.com/dhowden/tag"
 )
@@ -20,6 +21,19 @@ type Text struct{ Title, Artist, Album string }
 type Info struct {
 	Text
 	Artwork image.Image
+}
+
+// ForSource reads local tags and retains the safe display title for remote
+// inputs. It borrows the source and can move the local file cursor.
+func ForSource(input *media.Source) Info {
+	var info Info
+	if !input.Remote {
+		info = ReadFrom(input.Reader())
+	}
+	if info.Title == "" {
+		info.Title = input.Title
+	}
+	return info
 }
 
 // Read opens a separate cursor so the playback decoder's position is untouched.

@@ -160,16 +160,3 @@ func TestExplicitTrackerRenderer(t *testing.T) {
 		t.Fatal("explicit tracker preference did not reach the PCM renderer")
 	}
 }
-
-func TestNativeFirstUnlessSynthesisConfigured(t *testing.T) {
-	p := &player{}
-	p.options.TrackerBackend = "auto"
-	if p.useLocalSynth(".mid") || p.useLocalSynth(".mod") {
-		t.Fatal("default should let mpv try native playback")
-	}
-	p.options.SoundfontPath = "custom.sf2"
-	p.options.TrackerBackend = "openmpt"
-	if !p.useLocalSynth(".mid") || !p.useLocalSynth(".midi") || !p.useLocalSynth(".mod") || p.useLocalSynth(".wav") || p.useLocalSynth(".unknown") {
-		t.Fatal("unexpected synthesis routing")
-	}
-}

@@ -80,7 +80,6 @@ func (p *player) OpenContext(ctx context.Context, path string) error {
 			_ = input.Close()
 			return fmt.Errorf("remote playback of %s format is not supported", ext)
 		}
-		p.tags.Title = input.Title
 	}
 	return p.open(ctx, input, input.Remote)
 }
@@ -104,12 +103,7 @@ func (p *player) OpenReaderContext(ctx context.Context, name string, data []byte
 // nested protocols for downloaded and piped media.
 func (p *player) open(ctx context.Context, input *media.Source, buffered bool) error {
 	p.path = input.Path
-	if !input.Remote {
-		p.tags = metadata.ReadFrom(input.Reader())
-		if p.tags.Title == "" {
-			p.tags.Title = input.Title
-		}
-	}
+	p.tags = metadata.ForSource(input)
 	path, err := filepath.Abs(input.File().Name())
 	if err != nil {
 		_ = input.Close()
@@ -117,7 +111,7 @@ func (p *player) open(ctx context.Context, input *media.Source, buffered bool) e
 	}
 	// A native decoder cannot apply NeoViolet's SoundFont or tracker
 	// selection. Keep the default native-first path for all other sources.
-	if !input.Remote && p.useLocalSynth(format.DetectSource(input)) {
+	if !input.Remote && render.ExplicitSynthesis(format.DetectSource(input), p.options) {
 		return p.render(ctx, input)
 	}
 	args := p.args
@@ -138,13 +132,6 @@ func (p *player) open(ctx context.Context, input *media.Source, buffered bool) e
 		return err
 	}
 	return p.render(ctx, input)
-}
-
-func (p *player) useLocalSynth(ext string) bool {
-	if ext == ".mid" || ext == ".midi" {
-		return p.options.SoundfontPath != ""
-	}
-	return p.options.TrackerBackend != "" && p.options.TrackerBackend != "auto" && format.IsSyntheticFormat(ext)
 }
 
 func (p *player) render(ctx context.Context, input *media.Source) error {
