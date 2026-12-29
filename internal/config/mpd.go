@@ -10,6 +10,7 @@ import (
 	"unicode"
 )
 
+// Playback backend names and the default local daemon endpoint.
 const (
 	PlaybackBackendBeep = "beep"
 	PlaybackBackendMPD  = "mpd"
