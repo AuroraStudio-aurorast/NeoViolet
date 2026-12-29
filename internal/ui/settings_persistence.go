@@ -157,7 +157,11 @@ func (m *Model) finishSettingsSave(msg configSavedMsg) tea.Cmd {
 	if r := msg.job.receipt; r != nil {
 		m.ipcResult(r.session, r.id, "succeeded", "")
 	}
-	m.Info.SetSuccess(m.settingsSavedNotice(msg.job.changed, revision), max(90, m.Config.Error.Duration))
+	notice := m.settingsSavedNotice(msg.job.changed, revision)
+	if changed := msg.job.changed; changed["playback_backend"] || changed["mpd.address"] || changed["mpd.partition"] || changed["mpd.music_dir"] {
+		notice += ". Restart NeoViolet to apply playback changes"
+	}
+	m.Info.SetSuccess(notice, max(90, m.Config.Error.Duration))
 	if msg.job.saveDraft {
 		return m.saveSettings(msg.job.quit)
 	}
