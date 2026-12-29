@@ -45,11 +45,14 @@ func TestInvalidTarget(t *testing.T) {
 
 // Only opt in with a disposable daemon and an empty queue.
 func TestDaemon(t *testing.T) {
-	address := os.Getenv("TEST_MPD_ADDRESS")
-	if address == "" {
-		t.Skip("set TEST_MPD_ADDRESS for a disposable MPD")
+	address, root := os.Getenv("TEST_MPD_ADDRESS"), os.Getenv("TEST_MPD_MUSIC_DIR")
+	if os.Getenv("TEST_MPD") == "1" {
+		address, root = startTestDaemon(t), ""
 	}
-	cfg := config.MPDConfig{Address: address, MusicDir: os.Getenv("TEST_MPD_MUSIC_DIR"), Partition: "default"}
+	if address == "" {
+		t.Skip("set TEST_MPD=1 to start a private daemon")
+	}
+	cfg := config.MPDConfig{Address: address, MusicDir: root, Partition: "default"}
 	ctx := t.Context()
 	client, err := wire.Dial(ctx, address, "", cfg.Partition)
 	if err != nil {
@@ -153,7 +156,10 @@ func TestDaemon(t *testing.T) {
 		t.Fatal(err, do("status"))
 	}
 	do("stop")
-	time.Sleep(350 * time.Millisecond)
+	deadline = time.Now().Add(3 * time.Second)
+	for b.IsPlaying() && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
 	if ended, problem := b.PlaybackEnd(); ended || problem != nil || b.IsPlaying() {
 		t.Fatal("external stop", ended, problem)
 	}
