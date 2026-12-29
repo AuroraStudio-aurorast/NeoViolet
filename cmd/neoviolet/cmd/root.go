@@ -2,11 +2,13 @@ package cmd
 
 import (
 	"os"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/spf13/cobra"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/catalog"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics/fetch"
@@ -45,7 +47,7 @@ var (
 func init() {
 	rootCmd.CompletionOptions.DisableDefaultCmd = true
 	rootCmd.SetVersionTemplate("NeoViolet version {{.Version}}\n")
-	rootCmd.Flags().String("backend", "", "override saved playback backend for this session (beep, mpv or mpd)")
+	rootCmd.Flags().String("backend", "", "override saved playback backend for this session ("+strings.Join(catalog.IDs(), ", ")+")")
 	rootCmd.Flags().StringVar(&flagMPVPath, "mpv-path", "", "absolute mpv executable path for this session (overrides NEOVIOLET_MPV and mpv_path)")
 	rootCmd.Flags().String("mpd-address", "", "dedicated MPD host:port or Unix socket (password via NEOVIOLET_MPD_PASSWORD)")
 	rootCmd.Flags().String("mpd-partition", "", "existing MPD partition with an empty queue")
@@ -105,7 +107,7 @@ func runRoot(cmd *cobra.Command, args []string) error {
 	// Resolve after loading config so --backend mpv honors a saved executable.
 	override := startup.BackendOverride{MPVPath: mpvOverride(cmd.Flags().Changed("mpv-path"), flagMPVPath)}
 	name, target := playbackTarget(cmd, cfg)
-	if cmd.Flags().Changed("backend") || name == config.PlaybackBackendMPD {
+	if cmd.Flags().Changed("backend") || catalog.StartupOnly(name) {
 		factory, err := override.StartupFactory(name, cfg.MPVPath, target)
 		if err != nil {
 			cmd.PrintErrln(err)

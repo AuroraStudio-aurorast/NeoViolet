@@ -24,7 +24,7 @@ func fallbackController(t *testing.T) (*Controller, *failingTransport, *controll
 	backup := &controllerPlayer{}
 	c := backendController(t, &primary.controllerPlayer, backup)
 	c.Factory = func(Options) LoadablePlayer { return primary }
-	c.Fallback = "second"
+	c.Fallback = func(string) string { return "second" }
 	return c, primary, backup
 }
 
@@ -183,5 +183,18 @@ func TestFailedLiveRecoveryDropsDeadTransport(t *testing.T) {
 	}
 	if after := c.Submit(Command{Kind: Poll}); after.Event != Unchanged || after.Work != nil {
 		t.Fatal("retry loop")
+	}
+}
+
+func TestFallbackPolicyFollowsFailedTransport(t *testing.T) {
+	c, p, _ := fallbackController(t)
+	completeLoad(t, c, c.Submit(Command{Kind: Open, Path: "song"}))
+	c.Submit(Command{Kind: SwitchBackend, Backend: "second", NextOnly: true})
+	var failed string
+	c.Fallback = func(name string) string { failed = name; return "" }
+	p.failure = ErrBackendUnavailable
+	r := c.Submit(Command{Kind: Poll})
+	if failed != "first" || r.Event != PlaybackFailed || r.Work != nil || r.Snapshot.NextBackend != "second" {
+		t.Fatalf("policy for %q: %+v", failed, r)
 	}
 }

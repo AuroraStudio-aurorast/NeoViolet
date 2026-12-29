@@ -1,6 +1,9 @@
 package ui
 
-import "github.com/AuroraStudio-aurorast/neoviolet/internal/config"
+import (
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/catalog"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
+)
 
 type pageSetting struct {
 	group                       int
@@ -31,7 +34,7 @@ func samplePageSettings() []pageSetting {
 		{group: 2, key: "volume_bar.show_percentage", label: "Volume percentage", value: "On", options: []string{"Off", "On"}},
 		{group: 3, key: "soundfont_path", label: "MIDI SoundFont", value: "Choose .sf2 file…", kind: "file"},
 		{group: 3, key: "tracker_backend", label: "Tracker backend", value: "auto", options: []string{"auto", "gotracker", "openmpt"}},
-		{group: 3, key: "playback_backend", label: "Playback backend", value: "beep", options: []string{"beep", "mpv", "mpd"}},
+		{group: 3, key: "playback_backend", label: "Playback backend", value: catalog.Default, options: catalog.IDs()},
 		{group: 3, key: "mpv_path", label: "mpv executable", kind: "file"},
 		{group: 3, key: "mpd.address", label: "MPD address (restart)", value: config.DefaultMPDAddress},
 		{group: 3, key: "mpd.partition", label: "MPD partition (restart)"},
