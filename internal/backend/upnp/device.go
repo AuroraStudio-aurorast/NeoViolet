@@ -18,6 +18,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/catalog"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 )
 
@@ -26,9 +27,6 @@ const (
 	serviceType  = "urn:schemas-upnp-org:service:"
 	maxXML       = 512 << 10
 )
-
-// Device is an explicit selection, never an instruction to start playback.
-type Device struct{ Name, Location string }
 
 type service struct {
 	Type string `xml:"serviceType"`
@@ -43,7 +41,7 @@ type description struct {
 }
 
 type renderer struct {
-	Device
+	catalog.Device
 	client                        *http.Client
 	local, peer                   netip.Addr
 	transport, volume, connection service
@@ -85,7 +83,7 @@ func describe(ctx context.Context, location string) (*renderer, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &renderer{Device: Device{Location: location}, peer: netip.MustParseAddr(u.Hostname()), client: &http.Client{
+	r := &renderer{Device: catalog.Device{Location: location}, peer: netip.MustParseAddr(u.Hostname()), client: &http.Client{
 		Transport:     &http.Transport{DisableCompression: true, MaxResponseHeaderBytes: 64 << 10, IdleConnTimeout: 15 * time.Second},
 		Timeout:       3 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },

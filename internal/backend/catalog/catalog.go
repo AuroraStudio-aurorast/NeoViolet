@@ -7,6 +7,7 @@ const (
 	Beep    = "beep"
 	MPV     = "mpv"
 	MPD     = "mpd"
+	UPnP    = "upnp"
 	Default = Beep
 )
 
@@ -23,6 +24,7 @@ var entries = [...]Descriptor{
 	{ID: Beep, DisplayName: "Beep", Description: "Built-in playback", LiveSwitch: true, Effects: true},
 	{ID: MPV, DisplayName: "mpv", Description: "External mpv player", LiveSwitch: true, Effects: true, RequiresSetup: true, Fallback: Beep},
 	{ID: MPD, DisplayName: "MPD", Description: "Dedicated Music Player Daemon", RemoteOutput: true, RequiresSetup: true},
+	{ID: UPnP, DisplayName: "UPnP", Description: "LAN media renderer", RemoteOutput: true, RequiresSetup: true},
 }
 
 // Lookup returns a copy, so consumers cannot mutate the registry.
@@ -69,3 +71,6 @@ func StartupOnly(id string) bool {
 	d, ok := Lookup(id)
 	return ok && !d.LiveSwitch
 }
+
+// Device is a discovered playback target. Discovery does not grant control.
+type Device struct{ Name, Location string }
