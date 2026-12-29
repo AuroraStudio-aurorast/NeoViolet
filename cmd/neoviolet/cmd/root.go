@@ -44,12 +44,26 @@ var (
 func init() {
 	rootCmd.CompletionOptions.DisableDefaultCmd = true
 	rootCmd.SetVersionTemplate("NeoViolet version {{.Version}}\n")
+	rootCmd.Flags().String("backend", "", "playback backend for this run (beep or mpd)")
+	rootCmd.Flags().String("mpd-address", "", "dedicated MPD host:port or Unix socket (password via NEOVIOLET_MPD_PASSWORD)")
+	rootCmd.Flags().String("mpd-partition", "", "existing MPD partition with an empty queue")
+	rootCmd.Flags().String("mpd-music-dir", "", "absolute local path corresponding to the MPD music directory")
 	rootCmd.Flags().IntVar(&flagVolume, "vol", 0, "initial volume (0-100, 0=default)")
 	rootCmd.Flags().IntVar(&flagSeek, "seek", 0, "seek to position in seconds at start")
 	rootCmd.Flags().BoolVar(&flagXDGConfig, "xdg-config", false, "store config at XDG standard path (~/.config/neoviolet/config.json)")
 }
 
-func runRoot(_ *cobra.Command, args []string) error {
+func playbackTarget(cmd *cobra.Command, cfg *config.Config) (string, config.MPDConfig) {
+	name, target := cfg.PlaybackBackend, cfg.MPD
+	for key, dest := range map[string]*string{"backend": &name, "mpd-address": &target.Address, "mpd-partition": &target.Partition, "mpd-music-dir": &target.MusicDir} {
+		if flag := cmd.Flags().Lookup(key); flag != nil && flag.Changed {
+			*dest = flag.Value.String()
+		}
+	}
+	return name, target
+}
+
+func runRoot(cmd *cobra.Command, args []string) error {
 	if err := logger.Init(); err != nil {
 		return err
 	}
@@ -79,6 +93,10 @@ func runRoot(_ *cobra.Command, args []string) error {
 			logger.Warn("Failed to load config", "err", err)
 		}
 	}
+	factory, err := startup.BackendFactory(playbackTarget(cmd, cfg))
+	if err != nil {
+		return err
+	}
 	// Keep the startup decision fixed when settings are saved during playback.
 	mediaCtlEnabled := cfg.MediaCtl.Enabled
 
@@ -94,7 +112,7 @@ func runRoot(_ *cobra.Command, args []string) error {
 			}
 		}()
 
-		model := startup.New(filePath, cfg, needsWizard, seekDuration, flagVolume)
+		model := startup.New(filePath, cfg, needsWizard, seekDuration, flagVolume, factory)
 		if mediaCtlEnabled {
 			model.EnableMedia()
 		}

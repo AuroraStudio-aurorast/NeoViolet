@@ -10,7 +10,6 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/app"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/synth"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
@@ -30,6 +29,7 @@ type settingsSaved struct {
 
 // Model owns startup phases; the engine owns playback after activation.
 type Model struct {
+	factory               playback.PlayerFactory
 	server                *ipc.Server
 	session               uint64
 	phase, lastPhase      string
@@ -55,8 +55,8 @@ type Model struct {
 }
 
 // New creates the IPC endpoint before setup, without creating a second input loop.
-func New(path string, cfg *config.Config, needsWizard bool, seek time.Duration, volume int) *Model {
-	m := &Model{path: path, cfg: cfg, seek: seek, volume: volume, width: 80, height: 24}
+func New(path string, cfg *config.Config, needsWizard bool, seek time.Duration, volume int, factory playback.PlayerFactory) *Model {
+	m := &Model{factory: factory, path: path, cfg: cfg, seek: seek, volume: volume, width: 80, height: 24}
 	hint := os.Getenv("TERM_PROGRAM") == "neoviolet-gui"
 	if hint {
 		var err error
@@ -90,7 +90,7 @@ func (m *Model) activate(cfg *config.Config) {
 		m.path = m.deferredLoad.Path
 	}
 	engine := playback.NewEngine(&playback.Controller{
-		Factory: audio.NewBeepPlayer, Input: media.ReadStdin,
+		Factory: m.factory, Input: media.ReadStdin,
 		Session: playback.Session{Volume: cfg.DefaultVolume},
 	})
 	m.host = app.NewHost(engine)

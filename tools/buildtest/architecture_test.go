@@ -12,7 +12,7 @@ import (
 // reintroduce the backend through another package. Tests may use real fixtures.
 func TestArchitectureDependencies(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), "go", "list", "-json=ImportPath,Imports,Deps",
-		"./internal/app/...", "./internal/config/...", "./internal/library/...", "./internal/playlist/...",
+		"./internal/backend/...", "./internal/app/...", "./internal/config/...", "./internal/library/...", "./internal/playlist/...",
 		"./internal/media/...", "./internal/audio/pcm/...", "./internal/audio/internal/source/...", "./internal/playback/...", "./internal/lyrics/...", "./internal/ipc/...", "./internal/ui/...")
 	cmd.Dir = "../.."
 	var stderr bytes.Buffer
@@ -54,11 +54,17 @@ func forbiddenDependency(pkg, dep string) bool {
 	if dep == "audio" || under(dep, "github.com/gopxl/beep/v2/speaker") || under(dep, "github.com/ebitengine/oto") {
 		return true
 	}
+	if under(dep, "backend") && !under(pkg, "backend/mpd") {
+		return true
+	}
 	if under(pkg, "ui") {
 		return false
 	}
 	if under(dep, "ui") || under(dep, "charm.land/bubbletea") || under(dep, "github.com/charmbracelet/bubbletea") {
 		return true
+	}
+	if under(pkg, "backend/mpd") {
+		return under(dep, "ipc") || under(dep, "mediactl") || under(dep, "app") || under(dep, "lyrics") || (under(dep, "backend") && !under(dep, "backend/mpd"))
 	}
 	if pkg == "app" {
 		return under(dep, "audio") || under(dep, "lyrics")

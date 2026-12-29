@@ -29,7 +29,11 @@ func client(t *testing.T, firstRun bool, path string) (*Model, net.Conn, *json.D
 	config.SetXDGConfig(true)
 	t.Cleanup(func() { config.SetXDGConfig(false) })
 	cfg := config.DefaultConfig()
-	m := New(path, &cfg, firstRun, 0, 0)
+	factory, err := BackendFactory(cfg.PlaybackBackend, cfg.MPD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(path, &cfg, firstRun, 0, 0, factory)
 	t.Cleanup(m.Close)
 	raw, err := os.ReadFile(filepath.Join(os.TempDir(), fmt.Sprintf("neoviolet-ipc-%d", os.Getpid())))
 	if err != nil {

@@ -98,7 +98,11 @@ func TestStandaloneInitialLoadingStaysInline(t *testing.T) {
 	config.SetXDGConfig(true)
 	t.Cleanup(func() { config.SetXDGConfig(false) })
 	cfg := config.DefaultConfig()
-	m := New("initial.flac", &cfg, false, 0, 0)
+	factory, err := BackendFactory(cfg.PlaybackBackend, cfg.MPD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New("initial.flac", &cfg, false, 0, 0, factory)
 	t.Cleanup(m.Close)
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	view := m.View()
