@@ -34,6 +34,11 @@ func (c *Config) Save() error {
 			return err
 		}
 	}
+	if c.PlaybackBackend == catalog.UPnP || c.UPnPDevice != "" {
+		if _, err := RendererURL(c.UPnPDevice); err != nil {
+			return err
+		}
+	}
 	saveMu.Lock()
 	defer saveMu.Unlock()
 	path, err := configPath()

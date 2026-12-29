@@ -26,6 +26,6 @@ func (o BackendOverride) Resolve(name, path string) (playback.PlayerFactory, err
 }
 
 // StartupFactory also admits backends that require a dedicated session.
-func (o BackendOverride) StartupFactory(name, path string, target config.MPDConfig) (playback.PlayerFactory, error) {
-	return backend.Startup(name, backend.Options{MPVPath: o.executable(path), MPD: target})
+func (o BackendOverride) StartupFactory(name string, target config.Config) (playback.PlayerFactory, error) {
+	return backend.Startup(name, backend.Options{MPVPath: o.executable(target.MPVPath), MPD: target.MPD, UPnPDevice: target.UPnPDevice})
 }

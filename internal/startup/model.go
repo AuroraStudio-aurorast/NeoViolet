@@ -12,6 +12,7 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/app"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/synth"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/catalog"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/upnp"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
@@ -98,7 +99,7 @@ func (m *Model) activate(cfg *config.Config) {
 		if name == "" {
 			name = catalog.Default
 		}
-		factory, warning = m.override.StartupFactory(name, cfg.MPVPath, cfg.MPD)
+		factory, warning = m.override.StartupFactory(name, *cfg)
 		if fallback := catalog.Fallback(name); warning != nil && fallback != "" {
 			if backup, err := m.override.Resolve(fallback, cfg.MPVPath); err == nil {
 				name, factory, recovered = fallback, backup, true
@@ -111,6 +112,7 @@ func (m *Model) activate(cfg *config.Config) {
 	})
 	m.host = app.NewHost(engine)
 	m.player = ui.NewModel(m.path, cfg, m.server, m.host, m.seek)
+	m.player.BindRendererDiscovery(upnp.Discover)
 	if warning != nil && !recovered {
 		m.player.Error.Set(warning.Error(), 180)
 	} else if warning != nil {

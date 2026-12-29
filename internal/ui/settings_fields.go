@@ -161,6 +161,12 @@ func parseSetting(f pageSetting, text string) (any, error) {
 		return text, nil
 	}
 	switch f.key {
+	case "upnp_device":
+		if text == "" {
+			return "", nil
+		}
+		_, err := config.RendererURL(text)
+		return text, err
 	case "mpd.address":
 		return text, (config.MPDConfig{Address: text}).Validate()
 	case "mpd.partition":

@@ -49,6 +49,8 @@ func init() {
 	rootCmd.SetVersionTemplate("NeoViolet version {{.Version}}\n")
 	rootCmd.Flags().String("backend", "", "override saved playback backend for this session ("+strings.Join(catalog.IDs(), ", ")+")")
 	rootCmd.Flags().StringVar(&flagMPVPath, "mpv-path", "", "absolute mpv executable path for this session (overrides NEOVIOLET_MPV and mpv_path)")
+	rootCmd.Flags().Bool("upnp-discover", false, "list LAN MediaRenderer description URLs and exit")
+	rootCmd.Flags().String("upnp-device", "", "UPnP renderer description URL for this run")
 	rootCmd.Flags().String("mpd-address", "", "dedicated MPD host:port or Unix socket (password via NEOVIOLET_MPD_PASSWORD)")
 	rootCmd.Flags().String("mpd-partition", "", "existing MPD partition with an empty queue")
 	rootCmd.Flags().String("mpd-music-dir", "", "absolute local path corresponding to the MPD music directory")
@@ -57,14 +59,16 @@ func init() {
 	rootCmd.Flags().BoolVar(&flagXDGConfig, "xdg-config", false, "store config at XDG standard path (~/.config/neoviolet/config.json)")
 }
 
-func playbackTarget(cmd *cobra.Command, cfg *config.Config) (string, config.MPDConfig) {
-	name, target := cfg.PlaybackBackend, cfg.MPD
-	for key, dest := range map[string]*string{"backend": &name, "mpd-address": &target.Address, "mpd-partition": &target.Partition, "mpd-music-dir": &target.MusicDir} {
+func playbackTarget(cmd *cobra.Command, target config.Config) config.Config {
+	for key, dest := range map[string]*string{
+		"backend": &target.PlaybackBackend, "upnp-device": &target.UPnPDevice,
+		"mpd-address": &target.MPD.Address, "mpd-partition": &target.MPD.Partition, "mpd-music-dir": &target.MPD.MusicDir,
+	} {
 		if flag := cmd.Flags().Lookup(key); flag != nil && flag.Changed {
 			*dest = flag.Value.String()
 		}
 	}
-	return name, target
+	return target
 }
 
 func mpvOverride(explicit bool, path string) string {
@@ -75,6 +79,9 @@ func mpvOverride(explicit bool, path string) string {
 }
 
 func runRoot(cmd *cobra.Command, args []string) error {
+	if list, _ := cmd.Flags().GetBool("upnp-discover"); list {
+		return discoverRenderers(cmd)
+	}
 	if err := logger.Init(); err != nil {
 		return err
 	}
@@ -106,9 +113,10 @@ func runRoot(cmd *cobra.Command, args []string) error {
 	}
 	// Resolve after loading config so --backend mpv honors a saved executable.
 	override := startup.BackendOverride{MPVPath: mpvOverride(cmd.Flags().Changed("mpv-path"), flagMPVPath)}
-	name, target := playbackTarget(cmd, cfg)
+	target := playbackTarget(cmd, *cfg)
+	name := target.PlaybackBackend
 	if cmd.Flags().Changed("backend") || catalog.StartupOnly(name) {
-		factory, err := override.StartupFactory(name, cfg.MPVPath, target)
+		factory, err := override.StartupFactory(name, target)
 		if err != nil {
 			cmd.PrintErrln(err)
 			return err

@@ -260,6 +260,9 @@ func (m *Model) cleanup() {
 	}
 	m.syncVolume()
 	m.scanner.Cancel()
+	if m.pages != nil {
+		m.pages.renderers.cancel()
+	}
 	m.flushPlaylistSave()
 	m.flushSettingsSave()
 	m.flushDeferredPlaybackPreferences()
