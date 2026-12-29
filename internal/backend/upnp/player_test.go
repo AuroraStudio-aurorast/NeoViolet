@@ -250,3 +250,35 @@ func TestLeaveExternalVolumeAlone(t *testing.T) {
 		t.Fatal("external volume overwritten")
 	}
 }
+
+func TestEarlyStopAndDisconnect(t *testing.T) {
+	d := &simulator{state: "NO_MEDIA_PRESENT", volume: "40"}
+	server := httptest.NewServer(d)
+	defer server.Close()
+	p, err := Factory(server.URL).Prepare(t.Context(), playback.Source{Path: "../../../testdata/test_wav_no_metadata.wav"}, playback.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = p.Close() }()
+	if err = p.Play(); err != nil {
+		t.Fatal(err)
+	}
+	d.Lock()
+	d.state = "STOPPED"
+	d.Unlock()
+	deadline := time.Now().Add(3 * time.Second)
+	for p.IsPlaying() && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if ended, err := p.PlaybackEnd(); ended || err != nil || p.IsPlaying() {
+		t.Fatal("early stop treated as EOF", ended, err)
+	}
+	if err = p.Play(); err != nil {
+		t.Fatal(err)
+	}
+	server.Close()
+	waitEnded(t, p, true)
+	if p.IsPlaying() {
+		t.Fatal("lost device still playing")
+	}
+}

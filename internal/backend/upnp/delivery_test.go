@@ -73,3 +73,46 @@ func TestDeliveryNegotiation(t *testing.T) {
 		})
 	}
 }
+
+func TestRemoteInputRemainsPrivate(t *testing.T) {
+	data, err := os.ReadFile("../../../testdata/test_wav_no_metadata.wav")
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("token") != "secret" {
+			t.Error("lost signed query")
+		}
+		_, _ = w.Write(data)
+	}))
+	defer remote.Close()
+	d := &simulator{state: "NO_MEDIA_PRESENT", volume: "40"}
+	device := httptest.NewServer(d)
+	defer device.Close()
+	p, err := Factory(device.URL).Prepare(t.Context(), playback.Source{Path: remote.URL + "/track.wav?token=secret"}, playback.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = p.Close() }()
+	remote.Close()
+	if err = p.Play(); err != nil {
+		t.Fatal(err)
+	}
+	tr := p.(*player).track
+	if strings.Contains(tr.didl+tr.path+tr.stream.URL, "secret") || strings.Contains(tr.didl, remote.URL) {
+		t.Fatal("source escaped media cache")
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, tr.stream.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	got, err := io.ReadAll(resp.Body)
+	if err != nil || !bytes.Equal(got, data) {
+		t.Fatal("failed cached delivery", err)
+	}
+}
