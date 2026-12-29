@@ -176,3 +176,6 @@ func (p *player) volumeTo(st map[string]string) error {
 	p.s.lastVolume = p.volume
 	return nil
 }
+
+// RewindMayBlock lets the engine perform a repeat-one network seek in its worker.
+func (*player) RewindMayBlock() bool { return true }
