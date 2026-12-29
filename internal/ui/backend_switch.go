@@ -2,11 +2,15 @@ package ui
 
 import (
 	"fmt"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/catalog"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
+
+var backendArgs = "[" + strings.Join(catalog.LiveIDs(), "|") + "]"
 
 func backendStatus(s playback.Snapshot) string {
 	if s.Backend == "" {
@@ -24,7 +28,7 @@ func runBackend(m *Model, inv invocation) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if len(inv.Parts) != 2 {
-		m.Error.Set("Usage: backend [beep|mpv]", 120)
+		m.Error.Set("Usage: backend "+backendArgs, 120)
 		return m, nil
 	}
 	if m.Loading || m.exiting {

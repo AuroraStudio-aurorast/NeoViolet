@@ -8,6 +8,7 @@ import (
 	"charm.land/bubbles/v2/progress"
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/catalog"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
@@ -96,13 +97,13 @@ func (m *Model) saveSettings(quit bool) tea.Cmd {
 // Beep session that has no mpv preference. A backend edit takes priority.
 func backendForSave(cfg config.Config, changed map[string]bool, next string) string {
 	if changed["playback_backend"] {
-		if cfg.PlaybackBackend == config.PlaybackBackendMPD {
+		if catalog.StartupOnly(cfg.PlaybackBackend) {
 			return ""
 		}
 		return cfg.PlaybackBackend
 	}
-	if changed["mpv_path"] && (cfg.PlaybackBackend == "mpv" || next == "mpv") {
-		return "mpv"
+	if changed["mpv_path"] && (cfg.PlaybackBackend == catalog.MPV || next == catalog.MPV) {
+		return catalog.MPV
 	}
 	return ""
 }
@@ -112,7 +113,7 @@ func (m *Model) startConfigSave(candidate config.Config, changed map[string]bool
 	var backendErr error
 	// A configured executable is validated on the save worker even when a
 	// session override currently points to a different copy of mpv.
-	if name := backendForSave(candidate, changed, m.Audio.NextBackend); name != "" && (name != "mpv" || candidate.MPVPath == "") {
+	if name := backendForSave(candidate, changed, m.Audio.NextBackend); name != "" && (name != catalog.MPV || candidate.MPVPath == "") {
 		backendErr = m.send(playback.Command{Kind: playback.ValidateBackend, Backend: name, BackendPath: candidate.MPVPath}).Err
 	}
 	job.write = m.preferences.StartSettings(candidate, func(snapshot config.Config) error {
@@ -123,7 +124,7 @@ func (m *Model) startConfigSave(candidate config.Config, changed map[string]bool
 		if changed["soundfont_path"] {
 			_, err = parseSetting(pageSetting{key: "soundfont_path"}, snapshot.SoundfontPath)
 		}
-		if err == nil && (changed["mpv_path"] || changed["playback_backend"] && snapshot.PlaybackBackend == "mpv") && snapshot.MPVPath != "" {
+		if err == nil && (changed["mpv_path"] || changed["playback_backend"] && snapshot.PlaybackBackend == catalog.MPV) && snapshot.MPVPath != "" {
 			_, err = validateNativePath("player_binary", snapshot.MPVPath)
 		}
 		if err == nil && changed["gui.neoviolet_path"] && snapshot.GUI.NeovioletPath != "" {
@@ -193,8 +194,8 @@ func (m *Model) finishSettingsSave(msg configSavedMsg) tea.Cmd {
 		m.Error.Set("Configuration saved but backend unavailable: "+backendErr.Error(), 180)
 	} else {
 		notice := m.settingsSavedNotice(msg.job.changed, revision)
-		if changed := msg.job.changed; (changed["playback_backend"] && cfg.PlaybackBackend == config.PlaybackBackendMPD) || changed["mpd.address"] || changed["mpd.partition"] || changed["mpd.music_dir"] {
-			notice += ". Restart NeoViolet to apply MPD changes"
+		if changed := msg.job.changed; (changed["playback_backend"] && catalog.StartupOnly(cfg.PlaybackBackend)) || changed["mpd.address"] || changed["mpd.partition"] || changed["mpd.music_dir"] {
+			notice += ". Restart NeoViolet to apply playback changes"
 		}
 		m.Info.SetSuccess(notice, max(90, m.Config.Error.Duration))
 	}

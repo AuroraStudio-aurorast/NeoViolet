@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/catalog"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 )
 
@@ -80,7 +81,7 @@ func TestMPDSelectionNeverFallsBackToLocalOutput(t *testing.T) {
 	for _, address := range []string{config.DefaultMPDAddress, "invalid"} {
 		t.Run(address, func(t *testing.T) {
 			cfg := config.DefaultConfig()
-			cfg.PlaybackBackend = config.PlaybackBackendMPD
+			cfg.PlaybackBackend = catalog.MPD
 			cfg.MPD.Address = address
 			m := New("", &cfg, false, 0, 0, BackendOverride{})
 			defer m.Close()

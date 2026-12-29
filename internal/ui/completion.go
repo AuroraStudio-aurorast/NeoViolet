@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/catalog"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/lyrics"
 )
@@ -151,7 +152,12 @@ func candidatesFor(ctx completionContext) []candidate {
 		}
 		switch spec.Name {
 		case "backend":
-			return filterCandidates([]candidate{{Value: "beep", Desc: "Built-in playback"}, {Value: "mpv", Desc: "External mpv player"}}, ctx.Seg.Prefix)
+			var choices []candidate
+			for _, id := range catalog.LiveIDs() {
+				d, _ := catalog.Lookup(id)
+				choices = append(choices, candidate{Value: id, Desc: d.Description})
+			}
+			return filterCandidates(choices, ctx.Seg.Prefix)
 		case "mode":
 			return filterCandidates(playbackModeCandidates, ctx.Seg.Prefix)
 		case "lrc":

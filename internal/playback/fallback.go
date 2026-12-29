@@ -17,16 +17,20 @@ type fallbackAttempt struct {
 }
 
 func (c *Controller) retryBackend(load backendLoad, failed Player, path string, cause error, active bool) (Result, bool) {
-	if c.Fallback == "" || load.name == c.Fallback || load.replacement != nil || load.retry != nil ||
+	if c.Fallback == nil || load.replacement != nil || load.retry != nil ||
 		!errors.Is(cause, ErrBackendUnavailable) {
 		return Result{}, false
 	}
-	factory, err := c.resolveBackend(c.Fallback, "")
+	fallback := c.Fallback(load.name)
+	if fallback == "" || fallback == load.name {
+		return Result{}, false
+	}
+	factory, err := c.resolveBackend(fallback, "")
 	if err != nil {
 		return Result{}, false
 	}
 	if !load.selectionChanged && c.Backend == load.name {
-		c.Backend, c.Factory = c.Fallback, factory
+		c.Backend, c.Factory = fallback, factory
 	}
 	var cached *media.Source
 	if owner, ok := failed.(interface{ DetachInput() *media.Source }); ok {
@@ -37,7 +41,7 @@ func (c *Controller) retryBackend(load backendLoad, failed Player, path string, 
 		return Result{}, false
 	}
 	load.retry = &fallbackAttempt{from: load.name, cause: cause, factory: factory}
-	load.name = c.Fallback
+	load.name = fallback
 	if active {
 		c.LoadID++
 		load.replacement = factory
