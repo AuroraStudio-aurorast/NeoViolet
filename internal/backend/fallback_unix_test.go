@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/catalog"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
@@ -61,7 +62,7 @@ func TestBrokenBackendReusesDownload(t *testing.T) {
 		t.Fatal(err)
 	}
 	driver := playback.NewEngine(&playback.Controller{
-		Backend: "mpv", Factory: factory, Fallback: "beep",
+		Backend: "mpv", Factory: factory, Fallback: catalog.Fallback,
 		Resolve: mutedFactory,
 	})
 	defer driver.Close()
@@ -119,7 +120,7 @@ func TestRemovedExecutableDoesNotReadStdinTwice(t *testing.T) {
 	}
 	var reads int
 	c := &playback.Controller{
-		Backend: "mpv", Factory: factory, Fallback: "beep", Resolve: mutedFactory,
+		Backend: "mpv", Factory: factory, Fallback: catalog.Fallback, Resolve: mutedFactory,
 		Input: func(context.Context) ([]byte, error) {
 			reads++
 			return os.ReadFile("../../testdata/test_wav_no_metadata.wav")

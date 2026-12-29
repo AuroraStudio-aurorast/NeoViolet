@@ -11,7 +11,7 @@ import (
 
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/app"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/audio/synth"
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/catalog"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/ipc"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/logger"
@@ -55,22 +55,6 @@ type Model struct {
 	closed                bool
 }
 
-// BackendOverride is an explicit CLI selection, independent of saved preferences.
-type BackendOverride struct {
-	Name    string
-	Factory playback.PlayerFactory
-	MPVPath string
-}
-
-// Resolve applies a session-only path to both startup and later switches.
-// Never modify the saved configuration to apply an override.
-func (o BackendOverride) Resolve(name, path string) (playback.PlayerFactory, error) {
-	if name == "mpv" && o.MPVPath != "" {
-		path = o.MPVPath
-	}
-	return backend.Factory(name, path)
-}
-
 // New creates the IPC endpoint before setup, without creating a second input loop.
 func New(path string, cfg *config.Config, needsWizard bool, seek time.Duration, volume int, override BackendOverride) *Model {
 	m := &Model{override: override, path: path, cfg: cfg, seek: seek, volume: volume, width: 80, height: 24}
@@ -108,28 +92,30 @@ func (m *Model) activate(cfg *config.Config) {
 	}
 	name, factory := m.override.Name, m.override.Factory
 	var warning error
+	var recovered bool
 	if factory == nil {
 		name = cfg.PlaybackBackend
 		if name == "" {
-			name = "beep"
+			name = catalog.Default
 		}
 		factory, warning = m.override.StartupFactory(name, cfg.MPVPath, cfg.MPD)
-		if warning != nil && name != config.PlaybackBackendMPD {
-			name = "beep"
-			factory, _ = m.override.Resolve(name, cfg.MPVPath)
+		if fallback := catalog.Fallback(name); warning != nil && fallback != "" {
+			if backup, err := m.override.Resolve(fallback, cfg.MPVPath); err == nil {
+				name, factory, recovered = fallback, backup, true
+			}
 		}
 	}
 	engine := playback.NewEngine(&playback.Controller{
-		Fallback: "beep", Backend: name, Resolve: m.override.Resolve, Factory: factory, Input: media.ReadStdin,
+		Fallback: catalog.Fallback, Backend: name, Resolve: m.override.Resolve, Factory: factory, Input: media.ReadStdin,
 		Session: playback.Session{Volume: cfg.DefaultVolume},
 	})
 	m.host = app.NewHost(engine)
 	m.player = ui.NewModel(m.path, cfg, m.server, m.host, m.seek)
-	if warning != nil && name == config.PlaybackBackendMPD {
+	if warning != nil && !recovered {
 		m.player.Error.Set(warning.Error(), 180)
 	} else if warning != nil {
-		logger.Warn("Saved playback backend unavailable; using beep", "err", warning)
-		m.player.Error.Set(warning.Error()+"; using beep for this session", 180)
+		logger.Warn("Saved playback backend unavailable", "fallback", name, "err", warning)
+		m.player.Error.Set(warning.Error()+"; using "+name+" for this session", 180)
 	}
 	m.player.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
 	if m.session != 0 {

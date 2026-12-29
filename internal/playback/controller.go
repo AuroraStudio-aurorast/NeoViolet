@@ -21,7 +21,7 @@ import (
 type Controller struct {
 	Session
 	openResult                              chan error
-	Fallback                                string // Optional session fallback for transport failures.
+	Fallback                                func(failed string) string // Policy follows the failed track, even after a settings change.
 	List                                    queue.Queue
 	Intent                                  *queue.Intent
 	Factory                                 PlayerFactory

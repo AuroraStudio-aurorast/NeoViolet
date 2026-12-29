@@ -1,21 +1,31 @@
 package startup
 
 import (
-	"os"
-
-	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/mpd"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
-// StartupFactory binds MPD to a dedicated partition for the entire session.
-// Only local players support preparing a seekable live replacement.
+// BackendOverride applies only to this process, including later live switches.
+type BackendOverride struct {
+	Name    string
+	Factory playback.PlayerFactory
+	MPVPath string
+}
+
+func (o BackendOverride) executable(saved string) string {
+	if o.MPVPath != "" {
+		return o.MPVPath
+	}
+	return saved
+}
+
+// Resolve selects a backend for an existing session.
+func (o BackendOverride) Resolve(name, path string) (playback.PlayerFactory, error) {
+	return backend.Factory(name, o.executable(path))
+}
+
+// StartupFactory also admits backends that require a dedicated session.
 func (o BackendOverride) StartupFactory(name, path string, target config.MPDConfig) (playback.PlayerFactory, error) {
-	if name != config.PlaybackBackendMPD {
-		return o.Resolve(name, path)
-	}
-	if err := target.Validate(); err != nil {
-		return nil, err
-	}
-	return mpd.Factory(target, os.Getenv("NEOVIOLET_MPD_PASSWORD")), nil
+	return backend.Startup(name, backend.Options{MPVPath: o.executable(path), MPD: target})
 }
