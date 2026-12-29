@@ -46,6 +46,7 @@ type pageState struct {
 	dirty                    bool
 	quitSettings             bool
 	editor                   *pageEditor
+	renderers                rendererPicker
 	picker                   string
 	pickerIndex, pickerField int
 	formats                  []string
@@ -241,6 +242,8 @@ func (m *Model) updatePageKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 			return true, nil
 		}
 		switch {
+		case k == "d" && p.settings[p.cursors[3]].key == "upnp_device":
+			return true, p.discoverRenderers()
 		case k == "e" && p.settings[p.cursors[3]].kind == "file":
 			return true, p.openEditor(p.settings[p.cursors[3]].label+" path", "setting", p.settings[p.cursors[3]].value, p.cursors[3])
 		case k == "x" && p.settings[p.cursors[3]].kind == "file":

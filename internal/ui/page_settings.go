@@ -70,6 +70,9 @@ func (p *pageState) renderSettings(c *pageCanvas, focused bool) {
 		}
 	}
 	hint := "Enter Edit · s Save · 1-8 Group · r Default"
+	if current.key == "upnp_device" {
+		hint = "d Discover · Enter Type URL · r Clear · s Save"
+	}
 	if current.key == "mpv_path" {
 		hint = "Enter Browse · e Type path · x Clear · s Save"
 	}
@@ -110,12 +113,21 @@ func (p *pageState) editSetting() tea.Cmd {
 	return p.openEditor(f.label, "setting", f.value, index)
 }
 
-func (p *pageState) pickerItems() []string { return p.formats }
+func (p *pageState) pickerItems() []string {
+	if p.picker == "renderers" {
+		return p.renderers.labels
+	}
+	return p.formats
+}
 
 func (p *pageState) renderPicker(c *pageCanvas) {
 	title := "Lyric format priority"
+	subtitle := "Select enabled formats in priority order"
+	if p.picker == "renderers" {
+		title, subtitle = "UPnP devices", "Choose a device URL for the settings draft"
+	}
 	c.label(0, 1, "Settings / "+title)
-	c.dim(1, 1, "Select enabled formats in priority order")
+	c.dim(1, 1, subtitle)
 	c.rule(2, 1, c.width-2)
 	items := p.pickerItems()
 	available := listCapacity(len(c.rows), 4, 1, 1)
@@ -138,7 +150,7 @@ func (p *pageState) renderPicker(c *pageCanvas) {
 			c.highlight(4+i, 1, c.width-2)
 		}
 	}
-	hint := "Enter Choose sample · Esc Cancel"
+	hint := "Enter Choose device · Esc Cancel"
 	if p.picker == "formats" {
 		hint = "Space Enable · J/K Order · Enter Confirm · Esc Cancel"
 	}
@@ -149,6 +161,10 @@ func (p *pageState) renderPicker(c *pageCanvas) {
 }
 
 func (p *pageState) updatePicker(k string) {
+	if p.picker == "renderers" {
+		p.updateRendererPicker(k)
+		return
+	}
 	items := p.pickerItems()
 	switch k {
 	case "esc", "ctrl+g":

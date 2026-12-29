@@ -10,19 +10,27 @@ import (
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/catalog"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/mpd"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/mpv"
+	"github.com/AuroraStudio-aurorast/neoviolet/internal/backend/upnp"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/config"
 	"github.com/AuroraStudio-aurorast/neoviolet/internal/playback"
 )
 
 // Options is a snapshot of the effective settings for a factory resolution.
 type Options struct {
-	MPVPath string
-	MPD     config.MPDConfig
+	MPVPath    string
+	MPD        config.MPDConfig
+	UPnPDevice string
 }
 
 var providers = map[string]func(Options) (playback.PlayerFactory, error){
 	catalog.Beep: func(Options) (playback.PlayerFactory, error) { return audio.NewBeepPlayer, nil },
 	catalog.MPV:  func(o Options) (playback.PlayerFactory, error) { return mpv.Factory(o.MPVPath) },
+	catalog.UPnP: func(o Options) (playback.PlayerFactory, error) {
+		if _, err := config.RendererURL(o.UPnPDevice); err != nil {
+			return nil, err
+		}
+		return upnp.Factory(o.UPnPDevice), nil
+	},
 	catalog.MPD: func(o Options) (playback.PlayerFactory, error) {
 		if err := o.MPD.Validate(); err != nil {
 			return nil, err

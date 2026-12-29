@@ -27,6 +27,9 @@ func updateDispatcher(m *Model, msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.applyLibraryProgress(msg)
 	case nativeSelectionMsg:
 		return m, m.applyNativeSelection(msg)
+	case rendererResult:
+		m.pages.applyRenderers(msg)
+		return m, nil
 	case fileBrowserMsg:
 		return m, m.applyFileBrowser(msg)
 	case configSavedMsg:

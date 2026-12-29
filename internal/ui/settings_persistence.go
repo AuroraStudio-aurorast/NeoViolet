@@ -194,7 +194,7 @@ func (m *Model) finishSettingsSave(msg configSavedMsg) tea.Cmd {
 		m.Error.Set("Configuration saved but backend unavailable: "+backendErr.Error(), 180)
 	} else {
 		notice := m.settingsSavedNotice(msg.job.changed, revision)
-		if changed := msg.job.changed; (changed["playback_backend"] && catalog.StartupOnly(cfg.PlaybackBackend)) || changed["mpd.address"] || changed["mpd.partition"] || changed["mpd.music_dir"] {
+		if changed := msg.job.changed; (changed["playback_backend"] && catalog.StartupOnly(cfg.PlaybackBackend)) || changed["upnp_device"] || changed["mpd.address"] || changed["mpd.partition"] || changed["mpd.music_dir"] {
 			notice += ". Restart NeoViolet to apply playback changes"
 		}
 		m.Info.SetSuccess(notice, max(90, m.Config.Error.Duration))

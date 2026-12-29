@@ -36,6 +36,7 @@ func samplePageSettings() []pageSetting {
 		{group: 3, key: "tracker_backend", label: "Tracker backend", value: "auto", options: []string{"auto", "gotracker", "openmpt"}},
 		{group: 3, key: "playback_backend", label: "Playback backend", value: catalog.Default, options: catalog.IDs()},
 		{group: 3, key: "mpv_path", label: "mpv executable", kind: "file"},
+		{group: 3, key: "upnp_device", label: "UPnP device URL (restart)"},
 		{group: 3, key: "mpd.address", label: "MPD address (restart)", value: config.DefaultMPDAddress},
 		{group: 3, key: "mpd.partition", label: "MPD partition (restart)"},
 		{group: 3, key: "mpd.music_dir", label: "MPD music folder (restart)"},

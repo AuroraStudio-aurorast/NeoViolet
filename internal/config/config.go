@@ -166,6 +166,7 @@ type Config struct {
 	PlaybackBackend string               `json:"playback_backend"`
 	MPVPath         string               `json:"mpv_path"`
 	MPD             MPDConfig            `json:"mpd"`
+	UPnPDevice      string               `json:"upnp_device"`
 	TrackerBackend  string               `json:"tracker_backend"`
 	TrackSwitchMode string               `json:"track_switch_mode"` // on_success | immediate
 	PlaybackMode    string               `json:"playback_mode"`     // order | repeat_one | shuffle

@@ -29,7 +29,7 @@ func TestRegistryBindings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts := Options{MPVPath: exe, MPD: config.DefaultConfig().MPD}
+	opts := Options{MPVPath: exe, MPD: config.DefaultConfig().MPD, UPnPDevice: "http://192.168.1.2/device.xml"}
 	for _, id := range catalog.IDs() {
 		t.Run(id, func(t *testing.T) {
 			d, _ := catalog.Lookup(id)

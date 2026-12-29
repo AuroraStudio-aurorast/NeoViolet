@@ -23,22 +23,23 @@ func TestMPDPlaybackOverrides(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	name, target := playbackTarget(rootCmd, &cfg)
+	settings := playbackTarget(rootCmd, cfg)
+	name, target := settings.PlaybackBackend, settings.MPD
 	if name != "mpd" || target.Address != "example.org:6601" || target.Partition != "" || target.MusicDir == "" {
 		t.Fatal(name, target)
 	}
 	if cfg.MPD != before || cfg.PlaybackBackend != "beep" {
 		t.Fatal("overrides persisted")
 	}
-	if _, err := (startup.BackendOverride{}).StartupFactory(name, "", target); err != nil {
+	if _, err := (startup.BackendOverride{}).StartupFactory(name, settings); err != nil {
 		t.Fatal(err)
 	}
 	for _, invalid := range []string{"", "other"} {
-		if _, err := (startup.BackendOverride{}).StartupFactory(invalid, "", target); err == nil {
+		if _, err := (startup.BackendOverride{}).StartupFactory(invalid, settings); err == nil {
 			t.Fatalf("invalid backend %q accepted", invalid)
 		}
 	}
-	if _, err := (startup.BackendOverride{}).StartupFactory("mpd", "", config.MPDConfig{}); err == nil {
+	if _, err := (startup.BackendOverride{}).StartupFactory("mpd", config.Config{}); err == nil {
 		t.Fatal("empty target accepted")
 	}
 }
