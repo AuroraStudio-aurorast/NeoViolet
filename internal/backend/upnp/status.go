@@ -71,6 +71,10 @@ func (p *player) owned(ctx context.Context) error {
 	if p.owner.active != p {
 		return errOwnership
 	}
+	return p.verifyURI(ctx)
+}
+
+func (p *player) verifyURI(ctx context.Context) error {
 	fields, err := p.remote.position(ctx)
 	if err != nil {
 		return err

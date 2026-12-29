@@ -67,6 +67,9 @@ func (p *player) Play() error {
 		}
 	}
 	if err = p.setURI(ctx); err == nil {
+		err = p.verifyURI(ctx)
+	}
+	if err == nil {
 		err = p.applyVolume(ctx)
 	}
 	if err == nil {
@@ -139,7 +142,7 @@ func (p *player) rollback(old *player) error {
 		return errOwnership
 	}
 	if old == nil {
-		return nil
+		return p.restoreVolume(ctx)
 	}
 	if uri != old.track.stream.URL {
 		if err = old.setURI(ctx); err != nil {
@@ -224,18 +227,51 @@ func (p *player) SetVolume(value float64) {
 	}
 }
 
+// Restore only after a confirmed stop, if nobody changed the volume or URI.
+func (p *player) restoreVolume(ctx context.Context) error {
+	s := p.owner
+	if !s.volumeKnown || s.lastVolume == s.ceiling {
+		return nil
+	}
+	state, err := p.remote.state(ctx)
+	if err != nil || state != "STOPPED" {
+		return err
+	}
+	if err = p.verifyURI(ctx); err != nil {
+		return err
+	}
+	current, err := p.remote.level(ctx)
+	if err != nil || current != s.lastVolume {
+		return err
+	}
+	return p.remote.setLevel(ctx, s.ceiling)
+}
+
+func (r *renderer) level(ctx context.Context) (uint64, error) {
+	fields, err := r.call(ctx, r.volume, "GetVolume", "Channel", "Master")
+	if err != nil {
+		return 0, err
+	}
+	current, err := strconv.ParseUint(fields["CurrentVolume"], 10, 16)
+	if err != nil {
+		return 0, errors.New("invalid renderer volume")
+	}
+	return current, nil
+}
+
+func (r *renderer) setLevel(ctx context.Context, target uint64) error {
+	_, err := r.call(ctx, r.volume, "SetVolume", "Channel", "Master", "DesiredVolume", strconv.FormatUint(target, 10))
+	return err
+}
+
 func (p *player) applyVolume(ctx context.Context) error {
 	r := p.remote
 	if r.volume.URL == "" {
 		return nil
 	}
-	fields, err := r.call(ctx, r.volume, "GetVolume", "Channel", "Master")
+	current, err := r.level(ctx)
 	if err != nil {
 		return err
-	}
-	current, err := strconv.ParseUint(fields["CurrentVolume"], 10, 16)
-	if err != nil {
-		return errors.New("invalid renderer volume")
 	}
 	s := p.owner
 	if !s.volumeKnown || s.lastVolume != current {
@@ -244,7 +280,7 @@ func (p *player) applyVolume(ctx context.Context) error {
 	}
 	target := uint64(math.Round(float64(s.ceiling) * p.volume))
 	if target != current {
-		if _, err = r.call(ctx, r.volume, "SetVolume", "Channel", "Master", "DesiredVolume", strconv.FormatUint(target, 10)); err != nil {
+		if err = r.setLevel(ctx, target); err != nil {
 			return err
 		}
 	}

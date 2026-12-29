@@ -152,6 +152,10 @@ func (p *player) Close() error {
 	if p.owner.active == p {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		err = p.stopOwned(ctx)
+		if err == nil {
+			err = p.restoreVolume(ctx)
+		}
+		p.owner.volumeKnown = false
 		cancel()
 		p.owner.active = nil
 	}

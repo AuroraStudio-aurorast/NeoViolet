@@ -161,7 +161,7 @@ func TestSession(t *testing.T) {
 	}
 	d.Lock()
 	defer d.Unlock()
-	if d.state != "STOPPED" {
+	if d.state != "STOPPED" || d.volume != "40" {
 		t.Fatal("quit did not stop owned output")
 	}
 }
@@ -222,5 +222,25 @@ func TestPositionClock(t *testing.T) {
 	}
 	if d, ok := parseTime("1:02:03.75"); !ok || d != 3723750*time.Millisecond || timestamp(d) != "01:02:03" {
 		t.Fatal(d)
+	}
+}
+
+func TestLeaveExternalVolumeAlone(t *testing.T) {
+	d, open := simulated(t)
+	p := open()
+	p.SetVolume(.5)
+	if err := p.Play(); err != nil {
+		t.Fatal(err)
+	}
+	d.Lock()
+	d.volume = "16"
+	d.Unlock()
+	if err := p.Close(); err != nil {
+		t.Fatal(err)
+	}
+	d.Lock()
+	defer d.Unlock()
+	if d.volume != "16" {
+		t.Fatal("external volume overwritten")
 	}
 }
