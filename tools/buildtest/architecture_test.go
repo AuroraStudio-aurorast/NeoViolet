@@ -12,7 +12,7 @@ import (
 // reintroduce the backend through another package. Tests may use real fixtures.
 func TestArchitectureDependencies(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), "go", "list", "-json=ImportPath,Imports,Deps",
-		"./internal/backend/mpv/...", "./internal/backend/mpd/...", "./internal/app/...", "./internal/config/...", "./internal/library/...", "./internal/playlist/...",
+		"./internal/backend/catalog", "./internal/backend/mpv/...", "./internal/backend/mpd/...", "./internal/app/...", "./internal/config/...", "./internal/library/...", "./internal/playlist/...",
 		"./internal/media/...", "./internal/audio/pcm/...", "./internal/audio/internal/source/...", "./internal/playback/...", "./internal/lyrics/...", "./internal/ipc/...", "./internal/ui/...")
 	cmd.Dir = "../.."
 	var stderr bytes.Buffer
@@ -32,6 +32,13 @@ func TestArchitectureDependencies(t *testing.T) {
 			t.Fatal(err)
 		}
 		name := strings.TrimPrefix(pkg.ImportPath, root)
+		if name == "backend/catalog" {
+			for _, path := range pkg.Imports {
+				if strings.HasPrefix(path, root) {
+					t.Errorf("backend catalog must be independent of %s", path)
+				}
+			}
+		}
 		// app adapts OS events. A transitive path via app is intentional,
 		// but the terminal must never register a second OS listener.
 		if under(name, "ui") {
@@ -54,8 +61,8 @@ func forbiddenDependency(pkg, dep string) bool {
 	if dep == "audio" || under(dep, "github.com/gopxl/beep/v2/speaker") || under(dep, "github.com/ebitengine/oto") {
 		return true
 	}
-	if under(dep, "backend") && !under(pkg, "backend/mpd") {
-		return true
+	if under(dep, "backend") && dep != "backend/catalog" {
+		return !under(pkg, "backend/mpd") || !under(dep, "backend/mpd")
 	}
 	if under(pkg, "ui") {
 		return false
@@ -64,7 +71,7 @@ func forbiddenDependency(pkg, dep string) bool {
 		return true
 	}
 	if under(pkg, "backend/mpd") {
-		return under(dep, "ipc") || under(dep, "mediactl") || under(dep, "app") || under(dep, "lyrics") || (under(dep, "backend") && !under(dep, "backend/mpd"))
+		return under(dep, "ipc") || under(dep, "mediactl") || under(dep, "app") || under(dep, "lyrics")
 	}
 	if pkg == "app" {
 		return under(dep, "audio") || under(dep, "lyrics")
