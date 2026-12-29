@@ -25,7 +25,7 @@ type MPDConfig struct {
 
 // Validate checks syntax without resolving names, connecting or accessing files.
 func (m MPDConfig) Validate() error {
-	if strings.ContainsFunc(m.Address, unicode.IsControl) || !filepath.IsAbs(m.Address) && !validMPDTCPAddress(m.Address) {
+	if strings.ContainsFunc(m.Address, unicode.IsControl) || !strings.HasPrefix(m.Address, "/") && !validMPDTCPAddress(m.Address) {
 		return errors.New("use an MPD host:port without credentials or an absolute socket path")
 	}
 	if strings.ContainsFunc(m.Partition, unicode.IsControl) || strings.TrimSpace(m.Partition) != m.Partition {

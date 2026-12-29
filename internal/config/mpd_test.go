@@ -32,13 +32,13 @@ func TestPlaybackBackendConfig(t *testing.T) {
 
 func TestMPDValidate(t *testing.T) {
 	local := filepath.Join(t.TempDir(), "not mounted")
-	for _, address := range []string{DefaultMPDAddress, "music.local:65535", "[::1]:6600", local} {
+	for _, address := range []string{DefaultMPDAddress, "music.local:65535", "[::1]:6600", "/run/mpd/socket"} {
 		cfg := MPDConfig{Address: address, MusicDir: local, Partition: "Music room"}
 		if err := cfg.Validate(); err != nil {
 			t.Errorf("%q: %v", address, err)
 		}
 	}
-	for _, address := range []string{"", "music", "host:0", "host:65536", "host:abc", ":6600", "[bogus]:6600", "secret@host:6600", "bad host:6600", "mpd://music:6600", local + "\n"} {
+	for _, address := range []string{"", "music", "host:0", "host:65536", "host:abc", ":6600", "[bogus]:6600", "secret@host:6600", "bad host:6600", "mpd://music:6600", `C:\Music\socket`, "/run/mpd/socket\n"} {
 		if err := (MPDConfig{Address: address}).Validate(); err == nil {
 			t.Errorf("accepted invalid address %q", address)
 		}
